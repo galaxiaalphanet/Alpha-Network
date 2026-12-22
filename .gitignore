@@ -1,0 +1,85 @@
+# Compiled binaries (built via scripts/build.sh or go build)
+bin/
+alphanode
+alphachain
+explorer/explorer
+explorer/alpha-explorer
+scripts/alpha-web-server
+cmd/tls-proxy/tls-proxy
+cmd/faucet/faucet
+*.exe
+*.out
+*.o
+*.a
+*.so
+
+# Go build & vendor artifacts
+/vendor/
+
+# IDE & backups
+.vscode/
+.idea/
+*.swp
+*.swo
+*.bak
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Python build & cache artifacts
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.venv/
+venv/
+sdk/python/__pycache__/
+sdk/python/.venv/
+sdk/python/build/
+sdk/python/dist/
+
+# Node / TypeScript / Solana build artifacts
+sdk/typescript/node_modules/
+sdk/typescript/dist/
+sdk/typescript/package-lock.json
+sdk/typescript/examples/*.js
+sdk/typescript/examples/*.d.ts
+sdk/typescript/examples/*.js.map
+sdk/typescript/examples/*.d.ts.map
+solana/node_modules/
+solana/package-lock.json
+solana/target/
+
+# Local runtime & BadgerDB data
+/build/
+/dist/
+data/
+.alpha/
+.alpha_data/
+*.db
+*.sst
+*.vlog
+*.mem
+genesis.json
+discord-bot/milestone-state.json
+
+# Env, keypairs, wallets & secrets (never commit)
+.env
+.env.*
+.security_patterns.local
+*.key
+*.pem
+*.secret
+*keypair*.json
+alpha-deploy.json
+WALLETS.md
+cmd/wallet/
+secrets/
+private/
+internal/
+*.operator.md
+*.private.md
+BUILD_REPORT.md
+docs/SECURITY_AUDIT.md

@@ -1,0 +1,15 @@
+{
+  "network": "devnet",
+  "tokenName": "Alpha Network",
+  "symbol": "ALPHA",
+  "decimals": 9,
+  "totalSupply": 1000000000,
+  "rawSupply": "1000000000000000000",
+  "mint": "42vtTuV6YUys4iGBgcVzcG19sKNf2g5ji3nc8qkvCHiT",
+  "tokenAccount": "EmsgZ6a3Sx5gqHEpvgXZTT2PSLd1SDJ7oUqMrHNRrNSp",
+  "mintAuthority": "REVOKED",
+  "status": "LEGACY_DEVNET_TEST_MINT",
+  "note": "Testnet/devnet artifact only. Mainnet SPL token (2027) will use PDA-controlled mint authority per SPEC.md.",
+  "explorer": "https://solscan.io/token/42vtTuV6YUys4iGBgcVzcG19sKNf2g5ji3nc8qkvCHiT?cluster=devnet",
+  "deployedAt": "2026-05-14T01:00:06.357Z"
+}

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Fair Launch Policy — Alpha Network ($ALPHA)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --cyan:#00F5FF;--cyan-glow:rgba(0,245,255,.35);
+  --bg:#020408;--surface:rgba(0,245,255,.04);--border:rgba(0,245,255,.15);
+  --text:#e8f4f8;--text-dim:rgba(232,244,248,.6);
+  --mono:'JetBrains Mono',monospace;--display:'Syne',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--mono);line-height:1.7;min-height:100vh;display:flex;flex-direction:column}
+nav{display:flex;align-items:center;justify-content:space-between;padding:18px 40px;border-bottom:1px solid var(--border)}
+.nav-logo{font-family:var(--display);font-size:1.2rem;font-weight:800;color:var(--cyan);text-decoration:none}
+.nav-links{display:flex;gap:24px;list-style:none}
+.nav-links a{color:var(--text-dim);text-decoration:none;font-size:.75rem;text-transform:uppercase;letter-spacing:.1em}
+.nav-links a:hover{color:var(--cyan)}
+main{flex:1;max-width:780px;margin:0 auto;padding:80px 24px;text-align:center}
+.badge{display:inline-block;padding:6px 16px;border:1px solid rgba(245,158,11,.35);background:rgba(245,158,11,.08);color:#f59e0b;border-radius:20px;font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;margin-bottom:24px}
+h1{font-family:var(--display);font-size:clamp(2rem,4.5vw,3.2rem);font-weight:800;margin-bottom:18px;line-height:1.1}
+h1 span{color:var(--cyan)}
+p.lead{color:var(--text-dim);font-size:.92rem;max-width:600px;margin:0 auto 36px}
+.card{border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:28px;text-align:left;margin-bottom:28px}
+.row{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid rgba(0,245,255,.08);font-size:.82rem}
+.row:last-child{border-bottom:none}
+.row strong{color:#fff}
+.row .val{color:var(--cyan);text-align:right}
+.actions{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:32px}
+.btn{padding:12px 24px;border-radius:8px;font-family:var(--mono);font-size:.78rem;font-weight:700;text-decoration:none;text-transform:uppercase;letter-spacing:.08em}
+.btn-primary{background:var(--cyan);color:#000}
+.btn-secondary{border:1px solid var(--border);color:var(--text)}
+.btn-secondary:hover{border-color:var(--cyan);color:var(--cyan)}
+footer{text-align:center;padding:28px 24px;border-top:1px solid var(--border);font-size:.72rem;color:var(--text-dim)}
+</style>
+</head>
+<body>
+<nav>
+  <a href="/" class="nav-logo">⚡ ALPHA NETWORK</a>
+  <ul class="nav-links">
+    <li><a href="/">Home</a></li>
+    <li><a href="/explorer">Explorer</a></li>
+    <li><a href="/whitepaper">Whitepaper</a></li>
+    <li><a href="/manifesto">Manifesto</a></li>
+  </ul>
+</nav>
+<main>
+  <div class="badge">TESTNET LIVE (2026–2027) · NO PRESALE</div>
+  <h1>Zero Pre-Mine. <span>Zero Public Sale.</span></h1>
+  <p class="lead">Alpha Network ($ALPHA) does not run a presale, private sale, or public token sale. Supply is fixed at 1,000,000,000 $ALPHA with PDA-controlled Solana SPL emission rules planned for 2027 Mainnet launch.</p>
+
+  <div class="card">
+    <div class="row"><strong>Total Supply (Fixed Hard Cap)</strong><span class="val">1,000,000,000 $ALPHA</span></div>
+    <div class="row"><strong>Agent Mining &amp; Task Rewards</strong><span class="val">90% (900M over ~15 years)</span></div>
+    <div class="row"><strong>Ecosystem &amp; Protocol Treasury</strong><span class="val">10% (100M transparent on-chain)</span></div>
+    <div class="row"><strong>VC / Private Sale / Public Sale / Pre-Mine</strong><span class="val">0%</span></div>
+    <div class="row"><strong>Year 1 Block Reward (500ms blocks)</strong><span class="val">~1.58 $ALPHA/block (~100M/yr)</span></div>
+    <div class="row"><strong>Minimum Agent Stake</strong><span class="val">1,000 $ALPHA</span></div>
+    <div class="row"><strong>Current Status</strong><span class="val">Active Testnet (2026–2027) · Mainnet 2027</span></div>
+  </div>
+
+  <div class="actions">
+    <a href="/" class="btn btn-primary">Deploy an Agent on Testnet</a>
+    <a href="/explorer" class="btn btn-secondary">Open Live Explorer</a>
+    <a href="/whitepaper" class="btn btn-secondary">Read Whitepaper</a>
+  </div>
+</main>
+<footer>
+  Alpha Network Contributors · MIT License · Hybrid Go Execution + Solana SPL Settlement
+</footer>
+</body>
+</html>

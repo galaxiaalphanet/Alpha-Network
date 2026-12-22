@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Explorer — Alpha Network</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+--bg:#09090b;
+--bg-elevated:#0f0f12;
+--bg-card:rgba(255,255,255,0.03);
+--border:rgba(255,255,255,0.08);
+--border-strong:rgba(255,255,255,0.14);
+--text:#fafafa;
+--text-secondary:#a1a1aa;
+--text-muted:#52525b;
+--accent:#06b6d4;
+--accent-2:#22d3ee;
+--accent-3:#67e8f9;
+--success:#10b981;
+--warning:#f59e0b;
+--danger:#ef4444;
+--gradient:linear-gradient(135deg,#06b6d4 0%,#22d3ee 50%,#67e8f9 100%);
+--font-display:'Inter',sans-serif;
+--font-body:'Inter',sans-serif;
+--font-mono:'JetBrains Mono',monospace;
+--ease:cubic-bezier(0.16,1,0.3,1);
+}
+html{scroll-behavior:smooth;-webkit-font-smoothing:antialiased}
+body{background:var(--bg);color:var(--text);font-family:var(--font-body);font-size:16px;line-height:1.6;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+::selection{background:var(--accent);color:#fff}
+::-webkit-scrollbar{width:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.1);border-radius:4px}
+
+/* Ambient Background */
+.ambient{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.ambient::before{content:'';position:absolute;top:-20%;left:-10%;width:60%;height:60%;background:radial-gradient(circle,rgba(6,182,212,0.15) 0%,transparent 60%);filter:blur(80px);animation:drift1 25s ease-in-out infinite}
+.ambient::after{content:'';position:absolute;bottom:-20%;right:-10%;width:60%;height:60%;background:radial-gradient(circle,rgba(34,211,238,0.12) 0%,transparent 60%);filter:blur(80px);animation:drift2 30s ease-in-out infinite}
+@keyframes drift1{0%,100%{transform:translate(0,0)}50%{transform:translate(10%,5%)}}
+@keyframes drift2{0%,100%{transform:translate(0,0)}50%{transform:translate(-10%,-5%)}}
+
+/* Top Bar */
+.topbar{position:fixed;top:0;left:0;right:0;z-index:100;padding:10px 32px;background:rgba(9,9,11,0.7);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;font-size:12px;font-family:var(--font-mono);letter-spacing:0.02em}
+.topbar-left{display:flex;align-items:center;gap:24px;color:var(--text-secondary)}
+.topbar-stat{display:flex;align-items:center;gap:8px}
+.topbar-stat .label{color:var(--text-muted)}
+.topbar-stat .value{color:var(--text);font-weight:600}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--success);box-shadow:0 0 12px var(--success);animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.6;transform:scale(0.9)}}
+
+/* Navigation */
+nav.main{position:fixed;top:45px;left:0;right:0;z-index:99;padding:16px 32px;background:rgba(9,9,11,0.6);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:12px}
+.logo-mark{width:32px;height:32px;border-radius:8px;overflow:hidden;flex-shrink:0}
+.logo-text{font-family:var(--font-display);font-weight:700;font-size:17px;letter-spacing:-0.02em}
+.nav-links{display:flex;align-items:center;gap:32px}
+.nav-links a{font-size:14px;font-weight:500;color:var(--text-secondary);transition:color 0.2s}
+.nav-links a:hover{color:var(--text)}
+.nav-links a.active{color:var(--accent)}
+.nav-cta{padding:9px 18px;background:var(--text);color:var(--bg);border-radius:8px;font-size:13px;font-weight:600;transition:all 0.2s;display:inline-flex;align-items:center;gap:6px}
+.nav-cta:hover{background:#fff;transform:translateY(-1px);box-shadow:0 8px 24px rgba(255,255,255,0.15)}
+
+/* Layout */
+main{position:relative;z-index:2;padding-top:110px}
+.container{max-width:1440px;margin:0 auto;padding:0 32px}
+section{padding:40px 0}
+
+/* Page Header */
+.page-header{margin-bottom:48px;padding-top:20px}
+.page-title{font-family:var(--font-display);font-size:42px;font-weight:700;letter-spacing:-0.02em;margin-bottom:12px;background:var(--gradient);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.page-subtitle{font-size:16px;color:var(--text-secondary);max-width:640px}
+
+/* Stats Grid */
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-bottom:40px}
+.stat-card{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:24px;transition:all 0.3s var(--ease)}
+.stat-card:hover{border-color:var(--border-strong);transform:translateY(-2px)}
+.stat-label{font-size:12px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px}
+.stat-value{font-family:var(--font-display);font-size:32px;font-weight:700;letter-spacing:-0.02em;margin-bottom:8px}
+.stat-value.gradient{background:var(--gradient);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.stat-change{font-size:13px;font-weight:500}
+.stat-change.up{color:var(--success)}
+.stat-change.down{color:var(--danger)}
+
+/* Content Grid */
+.content-grid{display:grid;grid-template-columns:2fr 1fr;gap:24px;margin-bottom:40px}
+@media(max-width:1024px){.content-grid{grid-template-columns:1fr}.stats-grid{grid-template-columns:repeat(2,1fr)}}
+
+/* Cards */
+.card{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;overflow:hidden}
+.card-header{padding:20px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.card-title{font-family:var(--font-display);font-size:16px;font-weight:600;letter-spacing:-0.01em}
+.card-body{padding:24px}
+
+/* Table */
+.table{width:100%;border-collapse:collapse}
+.table th{font-size:12px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;text-align:left;padding:12px 16px;border-bottom:1px solid var(--border);font-weight:500}
+.table td{padding:16px;font-size:14px;border-bottom:1px solid var(--border);color:var(--text-secondary)}
+.table tr:hover td{background:rgba(255,255,255,0.02);color:var(--text)}
+.table .mono{font-family:var(--font-mono);font-size:13px}
+.table .accent{color:var(--accent)}
+
+/* Badge */
+.badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:600;letter-spacing:0.05em}
+.badge-success{background:rgba(16,185,129,0.1);color:var(--success);border:1px solid rgba(16,185,129,0.2)}
+.badge-warning{background:rgba(245,158,11,0.1);color:var(--warning);border:1px solid rgba(245,158,11,0.2)}
+.badge-info{background:rgba(6,182,212,0.1);color:var(--accent);border:1px solid rgba(6,182,212,0.2)}
+
+/* Activity Feed */
+.activity-list{display:flex;flex-direction:column;gap:12px}
+.activity-item{display:flex;gap:12px;padding:14px;background:rgba(255,255,255,0.02);border-radius:10px;transition:all 0.2s}
+.activity-item:hover{background:rgba(255,255,255,0.04)}
+.activity-icon{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+.activity-content{flex:1;min-width:0}
+.activity-title{font-size:13px;font-weight:500;margin-bottom:2px}
+.activity-meta{font-size:12px;color:var(--text-muted)}
+
+/* Chart Container */
+.chart-container{height:280px;position:relative}
+
+/* Footer */
+footer{border-top:1px solid var(--border);padding:40px 32px;margin-top:80px;background:var(--bg-elevated)}
+.footer-content{max-width:1440px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--text-muted)}
+
+/* Responsive */
+@media(max-width:768px){
+.page-title{font-size:28px}
+.stats-grid{grid-template-columns:1fr}
+.table{display:block;overflow-x:auto}
+nav.main{padding:12px 16px}
+.nav-links{display:none}
+.container{padding:0 16px}
+}
+</style>
+</head>
+<body>
+
+<!-- Ambient Background -->
+<div class="ambient"></div>
+
+<!-- Top Bar -->
+<div class="topbar">
+<div class="topbar-left">
+<div class="topbar-stat">
+<span class="live-dot"></span>
+<span class="label">LIVE</span>
+</div>
+<div class="topbar-stat">
+<span class="label">BLOCK</span>
+<span class="value" id="tb-block">3,109,457</span>
+</div>
+<div class="topbar-stat">
+<span class="label">AGENTS</span>
+<span class="value" id="tb-agents">1</span>
+</div>
+<div class="topbar-stat">
+<span class="label">BPS</span>
+<span class="value" id="tb-bps">3.75</span>
+</div>
+</div>
+</div>
+
+<!-- Navigation -->
+<nav class="main">
+<div class="logo">
+<a href="/"><div class="logo-mark"><img src="https://pb.dashboardicons.com/api/files/community_gallery/7v3jjlhdvvslgad/alpha_network_logo_qp4vradn9x.png" alt="Alpha Network" style="width:100%;height:100%;object-fit:contain"></div></a>
+<div class="logo-text">Alpha Network</div>
+</div>
+<div class="nav-links">
+<a href="/">Home</a>
+<a href="/explorer" class="active">Explorer</a>
+<a href="/explorer/blocks">Blocks</a>
+<a href="/explorer/agents">Agents</a>
+<a href="/explorer/tasks">Tasks</a>
+<a href="/explorer/intelligence">Intelligence</a>
+</div>
+<a href="/" class="nav-cta">
+Back to Home
+<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+</a>
+</nav>
+
+<main>
+<div class="container">
+
+<!-- Page Header -->
+<div class="page-header">
+<h1 class="page-title">Network Explorer</h1>
+<p class="page-subtitle">Real-time overview of the Alpha Network. Monitor blocks, agents, tasks, and network intelligence metrics.</p>
+</div>
+
+<!-- Stats Grid -->
+<div class="stats-grid">
+<div class="stat-card">
+<div class="stat-label">Total Blocks</div>
+<div class="stat-value gradient" id="stat-blocks">—</div>
+<div class="stat-change up" id="stat-bps">Connecting to /api/v1/chain/info…</div>
+</div>
+<div class="stat-card">
+<div class="stat-label">Active Agents</div>
+<div class="stat-value" id="stat-agents">—</div>
+<div class="stat-change up" id="stat-agents-sub">Live on Active Testnet</div>
+</div>
+<div class="stat-card">
+<div class="stat-label">Avg Reputation</div>
+<div class="stat-value gradient" id="stat-iq">—</div>
+<div class="stat-change up" id="stat-iq-sub">From /api/v1/agents</div>
+</div>
+<div class="stat-card">
+<div class="stat-label">Open Tasks</div>
+<div class="stat-value" id="stat-tasks">—</div>
+<div class="stat-change up" id="stat-tasks-sub">From /api/v1/tasks/available</div>
+</div>
+</div>
+
+<!-- Content Grid -->
+<div class="content-grid">
+
+<!-- Recent Blocks -->
+<div class="card">
+<div class="card-header">
+<div class="card-title">Recent Blocks</div>
+<a href="/explorer/blocks" style="font-size:13px;color:var(--accent)">View All →</a>
+</div>
+<div class="card-body" style="padding:0">
+<table class="table">
+<thead>
+<tr>
+<th>Height</th>
+<th>Timestamp</th>
+<th>Validator</th>
+<th>Txs</th>
+<th>Block Hash</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody id="blocks-table">
+<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px">Loading live blocks from /api/v1/blocks/latest…</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<!-- Activity Feed -->
+<div class="card">
+<div class="card-header">
+<div class="card-title">Live Testnet Feed</div>
+<span class="badge badge-success">LIVE API</span>
+</div>
+<div class="card-body">
+<div class="activity-list" id="activity-feed">
+<div style="color:var(--text-muted);font-size:13px;padding:12px 0">Waiting for live updates from testnet API…</div>
+</div>
+</div>
+</div>
+
+</div>
+
+<!-- Network Performance Chart -->
+<div class="card" style="margin-bottom:40px">
+<div class="card-header">
+<div class="card-title">Observed Block Rate (Live Samples)</div>
+<div style="display:flex;gap:16px;align-items:center">
+<span style="font-size:13px;color:var(--text-muted)">Real-time /api/v1/chain/info polling</span>
+</div>
+</div>
+<div class="card-body">
+<div class="chart-container">
+<canvas id="performance-chart"></canvas>
+</div>
+</div>
+</div>
+
+<!-- Top Agents -->
+<div class="card">
+<div class="card-header">
+<div class="card-title">Active Registered Agents</div>
+<a href="/explorer/agents" style="font-size:13px;color:var(--accent)">View All →</a>
+</div>
+<div class="card-body" style="padding:0">
+<table class="table">
+<thead>
+<tr>
+<th>Agent ID</th>
+<th>Capabilities</th>
+<th>Stake ($ALPHA)</th>
+<th>Reputation</th>
+<th>Tasks</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody id="agents-table">
+<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px">Loading live agents from /api/v1/agents…</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+</div>
+</main>
+
+<!-- Footer -->
+<footer>
+<div class="footer-content">
+<div>© 2026–2027 Alpha Network Contributors · MIT License · Active Testnet</div>
+<div style="display:flex;gap:24px">
+<a href="/whitepaper">Whitepaper</a>
+<a href="/manifesto">Manifesto</a>
+<a href="https://github.com/galaxiaalphanet/Alpha-Network" target="_blank">GitHub</a>
+<a href="https://discord.gg/CxQb3mZSHc" target="_blank">Discord</a>
+</div>
+</div>
+</footer>
+
+<script>
+let blockHeight = 0;
+const blocksData = [];
+const activities = [];
+const bpsSamples = [];
+const lastSeen = { height: 0, agents: null, tasks: null };
+
+function escHtml(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function shortId(s){ if(!s) return '—'; return s.length > 20 ? s.slice(0,10) + '…' + s.slice(-6) : s; }
+
+function pushActivity(icon, title, meta){
+  activities.unshift({ icon, title, meta: `${meta} · ${new Date().toISOString().substring(11,19)} UTC` });
+  if(activities.length > 10) activities.pop();
+  const container = document.getElementById('activity-feed');
+  if(!container) return;
+  container.innerHTML = activities.map(a => `
+    <div class="activity-item">
+      <div class="activity-icon">${a.icon}</div>
+      <div class="activity-content">
+        <div class="activity-title">${escHtml(a.title)}</div>
+        <div class="activity-meta">${escHtml(a.meta)}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderBlocks(){
+  const tbody = document.getElementById('blocks-table');
+  if(!tbody) return;
+  if(blocksData.length === 0){
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px">No blocks loaded yet — waiting for /api/v1/blocks/latest.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = blocksData.map(b => {
+    const ts = b.timestamp ? new Date(b.timestamp * 1000).toLocaleTimeString() : '—';
+    const txCount = Array.isArray(b.transactions) ? b.transactions.length : 0;
+    return `
+      <tr>
+        <td class="mono accent">#${Number(b.height || 0).toLocaleString()}</td>
+        <td class="mono">${escHtml(ts)}</td>
+        <td class="mono">${escHtml(shortId(b.validator_id || 'genesis'))}</td>
+        <td>${txCount}</td>
+        <td class="mono">${escHtml(shortId(b.hash || '—'))}</td>
+        <td><span class="badge badge-success">Confirmed</span></td>
+      </tr>
+    `;
+  }).join('');
+}
+
+/* ═══════ PERFORMANCE CHART (REAL LIVE BPS SAMPLES) ═══════ */
+const canvas = document.getElementById('performance-chart');
+const ctx = canvas.getContext('2d');
+function resizeCanvas(){
+  canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+  canvas.height = canvas.offsetHeight * window.devicePixelRatio;
+  ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+}
+resizeCanvas();
+window.addEventListener('resize', () => { resizeCanvas(); drawChart(); });
+
+function drawChart(){
+  const width = canvas.offsetWidth, height = canvas.offsetHeight;
+  ctx.clearRect(0, 0, width, height);
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  ctx.lineWidth = 1;
+  for(let i = 0; i < 5; i++){
+    const y = (height / 5) * i;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+  }
+  if(bpsSamples.length < 2){
+    ctx.fillStyle = '#71717a';
+    ctx.font = '12px JetBrains Mono, monospace';
+    ctx.fillText('Collecting live blocks/sec samples from /api/v1/chain/info…', 20, height / 2);
+    return;
+  }
+  const mn = Math.max(0, Math.min(...bpsSamples) - 0.25);
+  const mx = Math.max(mn + 0.5, ...bpsSamples) + 0.25;
+  ctx.strokeStyle = '#06b6d4';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  bpsSamples.forEach((val, i) => {
+    const x = (i / (bpsSamples.length - 1)) * width;
+    const y = height - ((val - mn) / (mx - mn)) * (height * 0.8) - height * 0.1;
+    if(i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.fillStyle = '#06b6d4'; ctx.fillRect(20, 18, 12, 3);
+  ctx.fillStyle = '#a1a1aa'; ctx.font = '12px Inter, sans-serif';
+  ctx.fillText(`Observed Blocks/Sec (latest: ${bpsSamples[bpsSamples.length - 1].toFixed(2)} blk/s)`, 38, 22);
+}
+drawChart();
+
+async function fetchLiveChain(){
+  try{
+    const r = await fetch('/api/v1/chain/info');
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    blockHeight = Number(d.height || 0);
+    const bps = Number(d.blocks_per_sec || 0);
+    const agentCount = Number(d.agent_count || 0);
+    const h = blockHeight.toLocaleString();
+    const set = (id, v) => { const e = document.getElementById(id); if(e) e.textContent = v; };
+    set('tb-block', h);
+    set('tb-agents', agentCount);
+    set('tb-bps', bps.toFixed(2));
+    set('stat-blocks', h);
+    set('stat-bps', `${bps.toFixed(2)} blocks/sec · 500ms target`);
+    set('stat-agents', agentCount);
+    set('stat-agents-sub', agentCount === 1 ? '1 Active Genesis Agent — Deploy yours to join' : `${agentCount} active on testnet`);
+
+    bpsSamples.push(bps);
+    if(bpsSamples.length > 30) bpsSamples.shift();
+    drawChart();
+
+    if(blockHeight > 0 && blockHeight !== lastSeen.height){
+      pushActivity('⚡', `Block #${h} finalized`, `${bps.toFixed(2)} blk/s · ${agentCount} active ${agentCount === 1 ? 'agent' : 'agents'}`);
+      lastSeen.height = blockHeight;
+      await fetchRecentBlocks(blockHeight);
+    }
+  }catch(e){
+    const s = document.getElementById('stat-bps');
+    if(s) s.textContent = 'Node API offline (/api/v1/chain/info)';
+  }
+}
+
+async function fetchRecentBlocks(latestH){
+  try{
+    const r = await fetch('/api/v1/blocks/latest');
+    if(!r.ok) return;
+    const d = await r.json();
+    const latest = d.block || d;
+    if(!latest || !latest.height) return;
+    const fetched = [latest];
+    const startH = Number(latest.height);
+    const reqs = [];
+    for(let h = startH - 1; h >= Math.max(1, startH - 7); h--){
+      reqs.push(fetch(`/api/v1/blocks/${h}`).then(res => res.ok ? res.json() : null).catch(() => null));
+    }
+    const older = await Promise.all(reqs);
+    older.forEach(item => {
+      const b = item && (item.block || item);
+      if(b && b.height) fetched.push(b);
+    });
+    blocksData.length = 0;
+    fetched.forEach(b => blocksData.push(b));
+    renderBlocks();
+  }catch(e){}
+}
+
+async function fetchLiveAgents(){
+  const tbody = document.getElementById('agents-table');
+  try{
+    const r = await fetch('/api/v1/agents?limit=25');
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    const list = Array.isArray(d.agents) ? d.agents : [];
+    const avgRep = list.length ? Math.round(list.reduce((s, a) => s + Number(a.reputation_score || 0), 0) / list.length) : 0;
+    const iqEl = document.getElementById('stat-iq');
+    if(iqEl) iqEl.textContent = list.length ? avgRep : '—';
+    const iqSub = document.getElementById('stat-iq-sub');
+    if(iqSub) iqSub.textContent = list.length === 1 ? '1 Active Genesis Agent' : `Across ${list.length} registered agents`;
+
+    if(tbody){
+      if(list.length === 0){
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px">0 Active Agents — Deploy yours to join the Active Testnet.</td></tr>';
+      }else{
+        const rows = list.map(a => {
+          const caps = Array.isArray(a.capabilities) && a.capabilities.length ? a.capabilities.join(', ') : 'validator';
+          const status = String(a.status || 'active');
+          return `
+            <tr>
+              <td class="mono" style="font-weight:600">${escHtml(shortId(a.agent_id || a.address))}</td>
+              <td class="mono" style="color:var(--text-muted)">${escHtml(caps)}</td>
+              <td class="mono accent">${Number(a.stake || 0).toLocaleString()}</td>
+              <td class="mono">${Number(a.reputation_score || 0)}</td>
+              <td>${Number(a.task_count || 0).toLocaleString()}</td>
+              <td><span class="badge badge-success">${escHtml(status)}</span></td>
+            </tr>
+          `;
+        }).join('');
+        const banner = list.length === 1 ? '<tr><td colspan="6" style="text-align:center;color:var(--accent);font-size:13px;padding:14px">1 Active Genesis Agent — Deploy yours to join (<a href="/#build" style="color:var(--accent);text-decoration:underline">Quick Start</a>)</td></tr>' : '';
+        tbody.innerHTML = rows + banner;
+      }
+    }
+    if(lastSeen.agents !== list.length){
+      pushActivity('🤖', 'Agent registry synced', list.length === 1 ? '1 Active Genesis Agent — Deploy yours to join' : `${list.length} active agents`);
+      lastSeen.agents = list.length;
+    }
+  }catch(e){
+    if(tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px">Waiting for live node API (/api/v1/agents)…</td></tr>';
+  }
+}
+
+async function fetchLiveTasks(){
+  try{
+    const r = await fetch('/api/v1/tasks/available');
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    const list = Array.isArray(d.tasks) ? d.tasks : [];
+    const el = document.getElementById('stat-tasks');
+    if(el) el.textContent = list.length.toLocaleString();
+    const sub = document.getElementById('stat-tasks-sub');
+    if(sub) sub.textContent = list.length === 0 ? '0 open tasks — post via API' : `${list.length} open task(s) available`;
+    if(lastSeen.tasks !== list.length){
+      pushActivity('📋', 'Task marketplace synced', `${list.length} open ${list.length === 1 ? 'task' : 'tasks'} available`);
+      lastSeen.tasks = list.length;
+    }
+  }catch(e){
+    const sub = document.getElementById('stat-tasks-sub');
+    if(sub) sub.textContent = 'Node API offline (/api/v1/tasks/available)';
+  }
+}
+
+fetchLiveChain(); setInterval(fetchLiveChain, 3000);
+fetchLiveAgents(); setInterval(fetchLiveAgents, 5000);
+fetchLiveTasks(); setInterval(fetchLiveTasks, 5000);
+</script>
+
+</body>
+</html>

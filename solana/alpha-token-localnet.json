@@ -1,0 +1,12 @@
+{
+  "network": "localnet",
+  "tokenName": "Alpha Network",
+  "symbol": "ALPHA",
+  "decimals": 9,
+  "totalSupply": 1000000000,
+  "mint": "GEFaDsbpftmq6WPEuV8b3zZrX3RzjtNbYjuEEYZHDq6t",
+  "tokenAccount": "CnCynDupNWvLWUfSPBUyFkuFwZiZY1JuVYsVNMYaodXq",
+  "mintAuthority": "REVOKED",
+  "status": "LOCALNET_TEST_ARTIFACT",
+  "note": "Localnet test artifact only. Mainnet SPL token (2027) will use PDA-controlled mint authority per SPEC.md."
+}
