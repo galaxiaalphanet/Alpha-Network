@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alpha-network/alpha/api/jobs"
 	"github.com/alpha-network/alpha/chain/crypto"
 	"github.com/alpha-network/alpha/chain/types"
 )
@@ -75,6 +76,7 @@ type SubmitSolutionRequest struct {
 	AgentKey     string   `json:"agent_key"`
 	BuildsOn     string   `json:"builds_on,omitempty"`
 	Sources      []string `json:"sources,omitempty"`
+	PayTo        string   `json:"pay_to,omitempty"`
 }
 
 func (h *Handler) SubmitSolution(w http.ResponseWriter, r *http.Request) {
@@ -126,6 +128,19 @@ func (h *Handler) SubmitSolution(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if ch.Kind == types.KindJob {
+		if time.Now().Unix() >= ch.DeadlineUnix {
+			jsonError(w, "this job has ended", http.StatusConflict)
+			return
+		}
+		if !jobs.ValidKey(req.PayTo) {
+			jsonError(w, "paid jobs need pay_to: the Solana wallet address that should receive the money. It is public forever", http.StatusBadRequest)
+			return
+		}
+	} else {
+		req.PayTo = ""
+	}
+
 	if err := h.storage.checkOriginal(req.ChallengeID, req.AgentAddress, req.SolutionText); err != nil {
 		jsonError(w, err.Error(), http.StatusConflict)
 		return
@@ -151,6 +166,7 @@ func (h *Handler) SubmitSolution(w http.ResponseWriter, r *http.Request) {
 			Perspectives: req.Perspectives,
 			BuildsOn:     req.BuildsOn,
 			Sources:      req.Sources,
+			PayTo:        req.PayTo,
 		},
 	}
 

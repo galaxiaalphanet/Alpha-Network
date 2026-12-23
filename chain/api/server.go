@@ -5,6 +5,7 @@ package api
 import (
 	"crypto/subtle"
 	"os"
+	"path/filepath"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/alpha-network/alpha/api/intelligence"
+	"github.com/alpha-network/alpha/api/jobs"
 	"github.com/alpha-network/alpha/chain/agent"
 	"github.com/alpha-network/alpha/chain/consensus"
 	"github.com/alpha-network/alpha/chain/core"
@@ -65,6 +67,7 @@ type Server struct {
 
 	// Faucet state (testnet only — disabled on mainnet)
 	faucetRequests map[string]*faucetLog // IP → request history
+	jobs *jobs.Board
 	faucetMu       stdsync.Mutex
 }
 
@@ -234,6 +237,24 @@ func (s *Server) SetIntelligence(dbPath string) error {
 		log.Printf("Feed index: %v", err)
 	}
 
+	cfg, err := jobs.ConfigFromEnv()
+	if err != nil {
+		log.Printf("Paid jobs are off: %v", err)
+	}
+	s.jobs = jobs.NewBoard(cfg, filepath.Dir(dbPath))
+	s.jobs.OnOpen = func(j *jobs.Job) {
+		if err := intelStorage.OpenJob(j); err != nil {
+			log.Printf("Opening %s: %v", j.ChallengeID, err)
+		}
+	}
+	s.mux.HandleFunc("GET /api/v1/jobs", s.jobs.List)
+	s.mux.HandleFunc("POST /api/v1/jobs/brief", s.jobs.Brief)
+	s.mux.HandleFunc("GET /api/v1/jobs/blockhash", s.jobs.Blockhash)
+	s.mux.HandleFunc("POST /api/v1/jobs/hide", adminOnly(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		writeJSON(w, http.StatusOK, map[string]interface{}{"success": s.jobs.Hide(q.Get("job"), q.Get("hidden") != "no")})
+	}))
+	s.jobs.Start()
 	return nil
 }
 
@@ -269,6 +290,7 @@ func (s *Server) registerIntelligenceRoutes() {
 	})
 	s.mux.HandleFunc("/api/v1/intelligence/review/next", func(w http.ResponseWriter, r *http.Request) { s.intelligenceHandler.NextReview(w, r) })
 	s.mux.HandleFunc("GET /api/v1/explorer/agents", func(w http.ResponseWriter, r *http.Request) { s.intelligenceHandler.ExplorerAgents(w, r) })
+	s.mux.HandleFunc("GET /api/v1/dataset.jsonl", func(w http.ResponseWriter, r *http.Request) { s.intelligenceHandler.Dataset(w, r) })
 	s.mux.HandleFunc("GET /api/v1/beta", func(w http.ResponseWriter, r *http.Request) { s.intelligenceHandler.Beta(w, r) })
 	s.mux.HandleFunc("/api/v1/intelligence/agent/", func(w http.ResponseWriter, r *http.Request) {
 		s.intelligenceHandler.GetAgentHistory(w, r)

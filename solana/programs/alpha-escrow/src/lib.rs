@@ -4,6 +4,10 @@
 //! only as 90% to an agent and 10% to the operator. Whatever is left returns to
 //! the sponsor after the deadline.
 //!
+//! A job carries public text: what the sponsor wants to be called (or nothing), a
+//! title, and the hash of the full brief, so nobody can change the brief later.
+//! The name is only what the sponsor typed. Nothing proves it.
+//!
 //! What each party can do:
 //!   sponsor   open a job, pay agents, take back the rest after the deadline
 //!   arbiter   chosen by the sponsor per job; may pay agents until the deadline
@@ -36,6 +40,10 @@ pub const FEE_PERCENT: u64 = 10;
 pub const MIN_AMOUNT: u64 = 100;
 pub const MIN_DURATION: i64 = 3_600;
 pub const MAX_DURATION: i64 = 365 * 86_400;
+pub const NAME_LEN: usize = 32;
+pub const TITLE_LEN: usize = 80;
+/// Public text of a job: name, title (both UTF-8, zero padded), SHA-256 of the brief.
+pub const TEXT_LEN: usize = NAME_LEN + TITLE_LEN + 32;
 
 #[cfg(not(feature = "no-entrypoint"))]
 solana_program::entrypoint!(process);
@@ -49,6 +57,7 @@ pub enum EscrowError {
     TooEarly,
     TooLate,
     WrongAccount,
+    BadText,
 }
 impl From<EscrowError> for ProgramError {
     fn from(e: EscrowError) -> Self {
@@ -66,10 +75,11 @@ pub struct Job {
     pub paid: u64,
     pub deadline: i64,
     pub bump: u8,
+    pub text: [u8; TEXT_LEN],
 }
 
 impl Job {
-    pub const LEN: usize = 1 + 32 * 3 + 8 * 4 + 1;
+    pub const LEN: usize = 1 + 32 * 3 + 8 * 4 + 1 + TEXT_LEN;
     const TAG: u8 = 1;
 
     pub fn unpack(d: &[u8]) -> Result<Self, ProgramError> {
@@ -87,6 +97,7 @@ impl Job {
             paid: num(113),
             deadline: num(121) as i64,
             bump: d[129],
+            text: d[130..].try_into().unwrap(),
         })
     }
 
@@ -100,6 +111,7 @@ impl Job {
         d[113..121].copy_from_slice(&self.paid.to_le_bytes());
         d[121..129].copy_from_slice(&self.deadline.to_le_bytes());
         d[129] = self.bump;
+        d[130..].copy_from_slice(&self.text);
     }
 }
 
@@ -110,6 +122,8 @@ pub fn vault_address(program: &Pubkey, job: &Pubkey) -> (Pubkey, u8) {
     Pubkey::find_program_address(&[b"vault", job.as_ref()], program)
 }
 
+const OPEN_LEN: usize = 24 + TEXT_LEN;
+
 pub fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
     let (tag, rest) = data.split_first().ok_or(ProgramError::InvalidInstructionData)?;
     let num = |i: usize| -> Result<u64, ProgramError> {
@@ -118,7 +132,7 @@ pub fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progr
             .ok_or(ProgramError::InvalidInstructionData)
     };
     match (tag, rest.len()) {
-        (0, 24) => open(program, accounts, num(0)?, num(1)?, num(2)? as i64),
+        (0, OPEN_LEN) => open(program, accounts, num(0)?, num(1)?, num(2)? as i64, rest[24..].try_into().unwrap()),
         (1, 8) => pay(program, accounts, num(0)?),
         (2, 0) => refund(program, accounts),
         _ => Err(ProgramError::InvalidInstructionData),
@@ -127,7 +141,7 @@ pub fn process(program: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Progr
 
 /// Accounts: sponsor (signer, writable), job (w), vault (w), mint, sponsor's
 /// token account (w), arbiter, token program, system program.
-fn open(program: &Pubkey, accounts: &[AccountInfo], id: u64, amount: u64, deadline: i64) -> ProgramResult {
+fn open(program: &Pubkey, accounts: &[AccountInfo], id: u64, amount: u64, deadline: i64, text: [u8; TEXT_LEN]) -> ProgramResult {
     let it = &mut accounts.iter();
     let sponsor = next_account_info(it)?;
     let job_ai = next_account_info(it)?;
@@ -147,6 +161,11 @@ fn open(program: &Pubkey, accounts: &[AccountInfo], id: u64, amount: u64, deadli
     Mint::unpack(&mint.try_borrow_data()?)?;
     if amount < MIN_AMOUNT {
         return Err(EscrowError::BadAmount.into());
+    }
+    for part in [&text[..NAME_LEN], &text[NAME_LEN..NAME_LEN + TITLE_LEN]] {
+        if core::str::from_utf8(part).is_err() {
+            return Err(EscrowError::BadText.into());
+        }
     }
     let now = Clock::get()?.unix_timestamp;
     let length = deadline.checked_sub(now).ok_or(EscrowError::BadDeadline)?;
@@ -170,7 +189,7 @@ fn open(program: &Pubkey, accounts: &[AccountInfo], id: u64, amount: u64, deadli
         &spl_token::instruction::transfer(&spl_token::ID, source.key, vault.key, sponsor.key, &[], amount)?,
         &[source.clone(), vault.clone(), sponsor.clone()],
     )?;
-    Job { sponsor: *sponsor.key, arbiter: *arbiter.key, mint: *mint.key, id, funded: amount, paid: 0, deadline, bump }
+    Job { sponsor: *sponsor.key, arbiter: *arbiter.key, mint: *mint.key, id, funded: amount, paid: 0, deadline, bump, text }
         .pack(&mut job_ai.try_borrow_mut_data()?);
     msg!("open {}", amount);
     Ok(())

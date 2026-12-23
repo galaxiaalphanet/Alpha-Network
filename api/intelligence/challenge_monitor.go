@@ -8,6 +8,7 @@
 package intelligence
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"sort"
@@ -17,9 +18,9 @@ import (
 )
 
 const (
-	monitorInterval      = 5 * time.Minute
-	minSolutionsToClose  = 20
-	minVotesToClose      = 50
+	monitorInterval     = 5 * time.Minute
+	minSolutionsToClose = 20
+	minVotesToClose     = 50
 
 	prizeShareFirst  = 0.60
 	prizeShareSecond = 0.30
@@ -66,6 +67,12 @@ func runMonitorCycle(storage *Storage) {
 				if err := settleMissionRound(storage, ch); err != nil {
 					log.Printf("[Missions] settling %s: %v", ch.ID, err)
 				}
+			}
+			continue
+		}
+		if ch.Kind == types.KindJob { // the sponsor pays, from the escrow program
+			if time.Now().Unix() >= ch.DeadlineUnix {
+				_ = storage.MarkChallengeClosed(ch.ID, time.Now().Unix(), nil)
 			}
 			continue
 		}
@@ -205,7 +212,7 @@ type ScoredSolution struct {
 // scoreAllSolutions computes the IQ-weighted vote score for every solution.
 //
 // score = Σ(confidence × voter_iq) for APPROVE votes
-//       - Σ(confidence × voter_iq) for REJECT votes
+//   - Σ(confidence × voter_iq) for REJECT votes
 //
 // This makes the system sybil-resistant: 1 Elite agent > 10 Seed agents.
 func scoreAllSolutions(solutions []*types.SolutionRecord) []ScoredSolution {
@@ -312,6 +319,9 @@ func ForceCloseChallenge(storage *Storage, challengeID string) error {
 	ch, err := storage.GetChallengeByID(challengeID)
 	if err != nil {
 		return fmt.Errorf("challenge not found: %s", challengeID)
+	}
+	if ch.Kind == types.KindJob {
+		return errors.New("a job is paid by its sponsor, not from here")
 	}
 	if ch.Kind == types.KindMission { // a mission has no end: settle its round instead
 		return settleMissionRound(storage, ch)

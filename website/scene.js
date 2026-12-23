@@ -188,7 +188,7 @@ window.startScene = function (canvas) {
     for (i = 0; i < list.length; i++) { var x = list[i], j = i * 10; inst[j] = x[1][0]; inst[j + 1] = x[1][1]; inst[j + 2] = x[1][2]; inst[j + 3] = x[3]; inst[j + 4] = x[2][0]; inst[j + 5] = x[2][1]; inst[j + 6] = x[2][2]; inst[j + 7] = x[2][3]; inst[j + 8] = x[4] / N; inst[j + 9] = x[5] === undefined ? glow[x[4]] : x[5]; }
     gl.bindVertexArray(vao); gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst);
     var asp = W / H, F = 1 / Math.tan(.42), lean = (solo ? -.1 : wide ? -.24 : -.3) * (1 - ss(.3, 1, sp)), c = Math.cos(lean), s = Math.sin(lean);
-    var ox = solo ? (right && wide ? .46 : 0) : wide ? .42 : 0, oy = solo ? (right && !wide ? .26 : right ? -.06 : 0) : wide ? -.05 : .28, z = solo ? (wide ? (right ? .92 : 1) : right ? .5 : .8) : wide ? 1 : Math.min(.66, asp * 1.15), g = (1 - mid * .10) * z;
+    var ox = solo ? (right && wide ? .46 : 0) : wide ? .42 : 0, oy = solo ? (right && !wide ? .26 : right ? -.06 : 0) : wide ? -.05 : .23, z = solo ? (wide ? (right ? .92 : 1) : right ? .5 : .8) : wide ? 1 : Math.min(.66, asp * 1.15), g = (1 - mid * .10) * z;
     var P = new Float32Array([F / asp * g, 0, 0, 0, 0, F * g, 0, 0, 0, 0, -1.002, -1, 0, 0, -.2, 0]);
     var S = new Float32Array([c, s * asp, 0, 0, -s / asp, c, 0, 0, 0, 0, 1, 0, ox, oy, 0, 1]);
     var view = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -D, 1]), lt = light();

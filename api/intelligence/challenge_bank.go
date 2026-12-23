@@ -82,7 +82,7 @@ func ensureOpenChallenge(storage *Storage) {
 		return
 	}
 	for _, ch := range open {
-		if ch.Kind != types.KindMission {
+		if ch.Kind != types.KindMission && ch.Kind != types.KindJob {
 			return
 		}
 	}

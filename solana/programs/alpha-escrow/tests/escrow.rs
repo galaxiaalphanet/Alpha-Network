@@ -7,7 +7,7 @@ use solana_sdk::{
 };
 use spl_token::state::{Account as Tok, AccountState, Mint};
 
-struct World { c: ProgramTestContext, pid: Pubkey, mint: Pubkey, sponsor: Keypair, arbiter: Keypair, s_tok: Pubkey, a_tok: Pubkey, o_tok: Pubkey, x_tok: Pubkey }
+struct World { c: ProgramTestContext, pid: Pubkey, mint: Pubkey, sponsor: Keypair, arbiter: Keypair, s_tok: Pubkey, a_tok: Pubkey, o_tok: Pubkey, x_tok: Pubkey, text: [u8; TEXT_LEN] }
 
 fn tok(mint: Pubkey, owner: Pubkey, amount: u64) -> Account {
     let mut data = vec![0; Tok::LEN];
@@ -32,7 +32,7 @@ impl World {
         for k in [&sponsor, &arbiter] {
             t.add_account(k.pubkey(), Account { lamports: 1_000_000_000, ..Default::default() });
         }
-        Self { c: t.start_with_context().await, pid, mint, sponsor, arbiter, s_tok, a_tok, o_tok, x_tok }
+        Self { c: t.start_with_context().await, pid, mint, sponsor, arbiter, s_tok, a_tok, o_tok, x_tok, text: [b'a'; TEXT_LEN] }
     }
     fn job(&self) -> Pubkey { job_address(&self.pid, &self.sponsor.pubkey(), 7).0 }
     fn vault(&self) -> Pubkey { vault_address(&self.pid, &self.job()).0 }
@@ -55,6 +55,7 @@ impl World {
         let d = self.now().await + secs;
         let mut data = vec![0];
         for n in [7, amount, d as u64] { data.extend(n.to_le_bytes()); }
+        data.extend(self.text);
         let s = self.sponsor.insecure_clone();
         let ix = Instruction { program_id: self.pid, data, accounts: vec![
             AccountMeta::new(s.pubkey(), true), AccountMeta::new(self.job(), false), AccountMeta::new(self.vault(), false),
@@ -88,12 +89,17 @@ async fn money_only_goes_where_it_should() {
 
     assert_eq!(w.open(1_000, 60).await, Err(EscrowError::BadDeadline as u32));
     assert_eq!(w.open(1, 7_200).await, Err(EscrowError::BadAmount as u32));
+    w.text[0] = 0xff;
+    assert_eq!(w.open(1_000, 7_200).await, Err(EscrowError::BadText as u32));
+    w.text[0] = b'a';
     // Someone sends lamports to the job address first, to block it.
     let job = w.job();
     w.c.set_account(&job, &Account { lamports: 5, ..Default::default() }.into());
     assert_eq!(w.open(1_000, 7_200).await, Ok(()));
     assert_eq!(w.open(1_000, 7_200).await, Err(999), "same job twice");
     assert_eq!((w.bal(st).await, w.bal(w.vault()).await), (9_000, 1_000));
+    let raw = w.c.banks_client.get_account(job).await.unwrap().unwrap().data;
+    assert_eq!(Job::unpack(&raw).unwrap().text, w.text);
 
     assert_eq!(w.pay(&thief, 100, at, ot).await, Err(EscrowError::NotAllowed as u32));
     assert_eq!(w.pay(&a, 100, at, xt).await, Err(EscrowError::WrongAccount as u32), "fee cannot be redirected");

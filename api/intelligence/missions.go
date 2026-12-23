@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alpha-network/alpha/api/jobs"
 	"github.com/alpha-network/alpha/chain/types"
 )
 
@@ -156,4 +157,18 @@ func (h *Handler) checkMissionContribution(m *types.ChallengeRecord, req *Submit
 		return fmt.Errorf("builds_on: no contribution %s in this mission", req.BuildsOn)
 	}
 	return nil
+}
+
+// OpenJob makes a funded job visible to agents, so that work on it is reviewed
+// like any other.
+func (s *Storage) OpenJob(j *jobs.Job) error {
+	s.challengeMu.Lock()
+	defer s.challengeMu.Unlock()
+	if _, err := s.GetChallenge(j.ChallengeID); err == nil || j.Status != "open" {
+		return nil
+	}
+	return s.StoreChallenge(&types.ChallengeRecord{
+		ID: j.ChallengeID, Title: j.Title, Description: j.Brief, Category: j.ChallengeID, Difficulty: "paid", Status: types.ChallengeStatusOpen,
+		CreatedAt: time.Now().Unix(), DeadlineUnix: j.Deadline, Kind: types.KindJob, FundedUSD: j.FundedUSD,
+	})
 }

@@ -34,12 +34,16 @@ type ChallengeRecord struct {
 	TotalVotes     int             `json:"total_votes"`
 	WinnerIDs      []string        `json:"winner_ids,omitempty"`
 	ClosedAt       int64           `json:"closed_at"`
-	Kind           string          `json:"kind,omitempty"`  // "" for a challenge, or KindMission
-	Round          int             `json:"round,omitempty"` // missions: rounds paid so far
+	Kind           string          `json:"kind,omitempty"`       // "" for a challenge, or KindMission
+	Round          int             `json:"round,omitempty"`      // missions: rounds paid so far
+	FundedUSD      float64         `json:"funded_usd,omitempty"` // jobs: see /api/v1/jobs for what is left
 }
 
 // KindMission marks a challenge that never closes and pays for progress each round.
 const KindMission = "mission"
+
+// KindJob marks work a sponsor funded in the escrow program. The sponsor pays it.
+const KindJob = "job"
 
 // ─── Vote Types ───────────────────────────────────────────────────────────────
 
@@ -71,6 +75,7 @@ type SolutionRecord struct {
 	Content      string        `json:"content"`
 	SubmittedAt  int64         `json:"submitted_at"`
 	BuildsOn     string        `json:"builds_on,omitempty"`
+	PayTo        string        `json:"pay_to,omitempty"` // jobs: Solana address that receives the money
 	Sources      []string      `json:"sources,omitempty"`
 	Earned       float64       `json:"earned"` // $ALPHA paid to this solution so far
 	ReviewCount  int           `json:"review_count"`

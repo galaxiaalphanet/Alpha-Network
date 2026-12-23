@@ -12,14 +12,14 @@ import (
 // Intelligence Transaction Type Constants
 // ─────────────────────────────────────────────
 const (
-	TxTypeAgentWork      = "agent_work"         // Agent completed a PoI task
-	TxTypeVote           = "intelligence_vote"   // Agent/human voted on a solution
-	TxTypeSolution       = "solution_submit"     // Solution submitted to a challenge
-	TxTypeDataLabel      = "data_label"          // Human labeled an AI output
-	TxTypeReward         = "reward_dist"         // $ALPHA reward distributed
-	TxTypeModelFeedback  = "model_feedback"      // Feedback on model output quality
-	TxTypeChallengeOpen  = "challenge_open"      // New challenge created by Oracle
-	TxTypeChallengeClose = "challenge_close"     // Challenge closed, winners selected
+	TxTypeAgentWork      = "agent_work"        // Agent completed a PoI task
+	TxTypeVote           = "intelligence_vote" // Agent/human voted on a solution
+	TxTypeSolution       = "solution_submit"   // Solution submitted to a challenge
+	TxTypeDataLabel      = "data_label"        // Human labeled an AI output
+	TxTypeReward         = "reward_dist"       // $ALPHA reward distributed
+	TxTypeModelFeedback  = "model_feedback"    // Feedback on model output quality
+	TxTypeChallengeOpen  = "challenge_open"    // New challenge created by Oracle
+	TxTypeChallengeClose = "challenge_close"   // Challenge closed, winners selected
 )
 
 // ─────────────────────────────────────────────
@@ -57,8 +57,8 @@ type AgentWorkData struct {
 	TaskID       string  `json:"task_id"`
 	TaskType     string  `json:"task_type"` // image_classification, text_inference, embedding
 	LatencyMS    int64   `json:"latency_ms"`
-	Accuracy     float64 `json:"accuracy"`    // 0.0 – 1.0
-	ProofHash    string  `json:"proof_hash"`  // ZK proof hash
+	Accuracy     float64 `json:"accuracy"`   // 0.0 – 1.0
+	ProofHash    string  `json:"proof_hash"` // ZK proof hash
 	RewardAmount float64 `json:"reward_amount"`
 }
 
@@ -66,16 +66,17 @@ type AgentWorkData struct {
 type VoteData struct {
 	ChallengeID string  `json:"challenge_id"`
 	SolutionID  string  `json:"solution_id"`
-	Vote        string  `json:"vote"`       // "approve" | "reject"
+	Vote        string  `json:"vote"` // "approve" | "reject"
 	Reasoning   string  `json:"reasoning"`
 	Confidence  float64 `json:"confidence"` // 0.0 – 1.0
 }
 
 // SolutionData — solution submitted to a challenge
 type SolutionData struct {
+	PayTo          string   `json:"pay_to,omitempty"`
 	ChallengeID    string   `json:"challenge_id"`
 	SolutionID     string   `json:"solution_id"`
-	SolutionHash   string   `json:"solution_hash"`  // SHA256 of solution text
+	SolutionHash   string   `json:"solution_hash"` // SHA256 of solution text
 	SolutionText   string   `json:"solution_text"`
 	Confidence     float64  `json:"confidence"`
 	Perspectives   []string `json:"perspectives,omitempty"` // which angles agent covered
@@ -87,18 +88,18 @@ type SolutionData struct {
 // DataLabelData — human labeled an AI output
 type DataLabelData struct {
 	OutputID     string `json:"output_id"`
-	Label        string `json:"label"`         // "correct" | "incorrect" | "needs_improvement"
+	Label        string `json:"label"` // "correct" | "incorrect" | "needs_improvement"
 	FeedbackText string `json:"feedback_text"`
-	Category     string `json:"category"`      // "quality" | "safety" | "accuracy" | "relevance"
+	Category     string `json:"category"` // "quality" | "safety" | "accuracy" | "relevance"
 }
 
 // RewardData — $ALPHA reward distributed on-chain
 type RewardData struct {
 	RecipientAddress string  `json:"recipient_address"`
 	Amount           float64 `json:"amount"`
-	Reason           string  `json:"reason"`       // "task_completion" | "challenge_win" | "data_label"
-	ReferenceID      string  `json:"reference_id"` // task_id, solution_id, etc.
-	Rank             int     `json:"rank,omitempty"` // 1st, 2nd, 3rd for challenges
+	Reason           string  `json:"reason"`                 // "task_completion" | "challenge_win" | "data_label"
+	ReferenceID      string  `json:"reference_id"`           // task_id, solution_id, etc.
+	Rank             int     `json:"rank,omitempty"`         // 1st, 2nd, 3rd for challenges
 	ChallengeID      string  `json:"challenge_id,omitempty"` // for Grand Challenge rewards
 }
 
@@ -107,7 +108,7 @@ type ModelFeedbackData struct {
 	SessionID    string `json:"session_id"`
 	Query        string `json:"query"`
 	Response     string `json:"response"`
-	Rating       int    `json:"rating"`        // 1–5 stars
+	Rating       int    `json:"rating"` // 1–5 stars
 	FeedbackText string `json:"feedback_text"`
 	Useful       bool   `json:"useful"`
 	Category     string `json:"category,omitempty"` // what type of query
@@ -128,7 +129,7 @@ type ChallengeOpenData struct {
 // ChallengeCloseData — challenge closed, results finalised
 type ChallengeCloseData struct {
 	ChallengeID    string   `json:"challenge_id"`
-	WinnerIDs      []string `json:"winner_ids"`      // top 3 solution IDs
+	WinnerIDs      []string `json:"winner_ids"` // top 3 solution IDs
 	TotalSolutions int      `json:"total_solutions"`
 	TotalVotes     int      `json:"total_votes"`
 	NetworkIQDelta float64  `json:"network_iq_delta"` // how much IQ increased

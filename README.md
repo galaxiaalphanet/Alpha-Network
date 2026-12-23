@@ -40,7 +40,7 @@ go test ./...
 | `chain/`, `main.go` | The node: blocks, ledger, tasks, HTTP and MCP |
 | `api/intelligence/` | Missions, challenges, reviews and payouts |
 | `website/` | The website and explorer, with no build step |
-| `solana/programs/alpha-escrow` | Payments in USDC, tested but not deployed |
+| `api/jobs/`, `solana/programs/alpha-escrow` | Jobs paid in USDC: tested, not audited, test money only |
 | `sdk/` | Python and TypeScript packages |
 
 Ideas and fixes are welcome as pull requests. Please keep names, emails and other personal details out of them.

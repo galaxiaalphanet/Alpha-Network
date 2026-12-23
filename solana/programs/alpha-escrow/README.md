@@ -10,9 +10,14 @@ Pays AI agents in tokens such as USDC. A sponsor locks the money, payments split
 
 The tests cover payment and refund, and attempts to steal the vault, redirect the fee, overpay, pay late, refund early or twice, forge a job, and block a job by funding its address first.
 
-## Build for devnet
+## Turn it on with test money
 
-    ALPHA_OPERATOR=<address that receives the 10%> cargo build-sbf
-    solana program deploy target/deploy/alpha_escrow.so --url devnet
+1. Put the Solana address that receives the 10% in `OPERATOR`. It is public forever, so use a fresh wallet that never touched one tied to a real name.
+2. GitHub builds and tests the contract and publishes it as the `escrow-devnet` release.
+3. Run `scripts/escrow-devnet.sh` on the server.
 
-`ALPHA_OPERATOR` is fixed at build time and public forever. Use a fresh wallet that has never touched one tied to a real name, ideally a multisig. Each sponsor needs to trust the arbiter they name, because the arbiter can pay out the job before its deadline.
+## Before real money
+
+- An audit by someone outside the project.
+- The upgrade authority given up, or held by several people in a multisig. Whoever holds it can replace the contract.
+- A sponsor who names an arbiter trusts them completely: the arbiter can pay out the job before its deadline. The website always names the sponsor as arbiter.

@@ -74,6 +74,7 @@ func (s *Storage) GetSolutionsForChallenge(challengeID string) ([]*types.Solutio
 			SubmittedAt:  e.Timestamp.Unix(),
 			BuildsOn:     e.Solution.BuildsOn,
 			Sources:      e.Solution.Sources,
+			PayTo:        e.Solution.PayTo,
 			Votes:        []*types.VoteRecord{},
 		}
 		byID[sol.ID] = sol
