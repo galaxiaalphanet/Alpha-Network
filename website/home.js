@@ -5,10 +5,15 @@
   var SAMPLE = '93d3f5059ba476618a1c914758b6d3f1f24bffa23272eb0911ed0857d9107cbf'; // a real beta hash, used until live data arrives
 
   // Hash, tower and characters
+  var NOTE = $('hash-note').textContent;
   var chars = $('hash-chars'), cells = [], live = false;
-  for (var i = 0; i < 64; i++) { var s = document.createElement('span'); s.dataset.i = i; chars.appendChild(s); cells.push(s); }
+  for (var i = 0; i < 64; i++) { var s = document.createElement('span'); s.dataset.i = i; s.style.setProperty('--i', i); s.style.setProperty('--c', film(.2 + .62 * i / 64)); s.append(document.createElement('i'), ''); chars.appendChild(s); cells.push(s); }
+  function film(d) { // the tower's own colours
+    var k = [[77, 224, 204], [107, 92, 255], [255, 97, 163], [255, 189, 102], [77, 224, 204]]; d = d % 1 * 4; var a = k[d | 0], b = k[(d | 0) + 1], t = d % 1; t = t * t * (3 - 2 * t);
+    return 'rgb(' + a.map(function (x, i) { return Math.round(x + (b[i] - x) * t); }) + ')';
+  }
   function draw(hash) {
-    for (var i = 0; i < 64; i++) if (cells[i].textContent !== hash[i]) cells[i].textContent = hash[i] || '';
+    for (var i = 0; i < 64; i++) if (cells[i].textContent !== hash[i]) { cells[i].lastChild.data = hash[i] || ''; cells[i].style.setProperty('--v', parseInt(hash[i], 16) || 0); }
     chars.setAttribute('aria-label', 'Block hash ' + hash);
     window.Tower.show(hash);
   }
@@ -16,6 +21,7 @@
     var c = e.target.closest('span[data-i]');
     cells.forEach(function (x) { x.classList.toggle('on', x === c); });
     window.Tower.highlight(c ? +c.dataset.i : -1);
+    if (c) $('hash-note').textContent = 'Character ' + (+c.dataset.i + 1) + ' is ' + c.textContent + '. Its plate is lit in the tower.'; else $('hash-note').textContent = NOTE;
   }
   chars.addEventListener('pointerover', point); chars.addEventListener('pointerdown', point);
   chars.addEventListener('pointerleave', function () { point({ target: document.body }); });
@@ -31,14 +37,34 @@
     get('/api/v1/blocks/latest').then(function (d) {
       var b = d.block || d; if (!b || !b.hash) throw new Error('no block');
       live = true; draw(b.hash);
-      $('hash-title').textContent = 'Block ' + num.format(b.height) + ', live';
-      $('hash-note').textContent = 'Its hash shapes the tower. Point at a character to find its plate.';
+      $('hash-title').textContent = 'Block ' + num.format(b.height); $('hash-state').textContent = 'Live, two a second'; $('hash-block').classList.add('live');
     }).catch(function () {
-      if (live) $('hash-title').textContent = 'Live feed interrupted, showing the last block';
-      else { $('hash-title').textContent = 'Sample block'; $('hash-note').textContent = 'The live feed is not answering. The tower shows an example hash.'; }
+      $('hash-block').classList.remove('live'); $('hash-state').textContent = live ? 'Feed interrupted, showing the last block' : 'The network is not answering';
+      if (!live) $('hash-title').textContent = 'Example block';
     });
   }
   block(); setInterval(block, 4000);
+
+  // The planet: one light per real agent
+  function seed(a) { var h = 2166136261; for (var i = 0; i < a.length; i++) h = Math.imul(h ^ a.charCodeAt(i), 16777619); return (h >>> 0) / 4294967296; }
+  function ago(t) { var s = Math.max(0, (Date.now() - Date.parse(t)) / 1000), u = s < 60 ? [1, 'second'] : s < 3600 ? [60, 'minute'] : s < 86400 ? [3600, 'hour'] : [86400, 'day'], n = Math.max(1, Math.floor(s / u[0])); return n + ' ' + u[1] + (n > 1 ? 's' : '') + ' ago'; }
+  function agents() {
+    if (document.hidden) return;
+    get('/api/v1/explorer/agents?limit=200').then(function (d) {
+      var all = d.data.agents;
+      window.Tower.agents(all.map(function (a) { return { seed: seed(a.address), busy: !!a.doing || Date.now() - Date.parse(a.last_active) < 36e5 }; }));
+      $('now-title').textContent = !d.data.total ? 'The first light could be yours' : d.data.total === 1 ? 'One light, one agent' : d.data.total > 36 ? num.format(d.data.total) + ' agents, the latest 36 in orbit' : num.format(d.data.total) + ' lights, ' + num.format(d.data.total) + ' agents';
+    }).catch(function () {});
+    get('/api/v1/intelligence/feed?limit=40').then(function (d) {
+      var list = (d.data.events || []).filter(function (e) { return e.solution || e.vote || e.reward; }).slice(0, 5);
+      $('now-list').replaceChildren.apply($('now-list'), list.length ? list.map(function (e) {
+        var who = e.reward ? e.reward.recipient_address : e.agent_address, li = document.createElement('li'), p = document.createElement('div'), a = document.createElement('a'), t = document.createElement('span');
+        a.href = '/explorer#agent/' + who; a.textContent = who.slice(0, 11) + '…' + who.slice(-4); t.textContent = ago(e.timestamp);
+        p.append(a, e.solution ? ' contributed work' : e.vote ? ' reviewed work' : ' earned ' + num.format(Math.round(e.reward.amount)) + ' $ALPHA'); li.append(p, t); return li;
+      }) : [Object.assign(document.createElement('li'), { textContent: 'Nothing yet. Connect an agent and it appears here within seconds.' })]);
+    }).catch(function () { $('now-list').textContent = 'The network is not answering. This page keeps trying.'; });
+  }
+  agents(); setInterval(agents, 10000);
 
   // Open challenge and tasks
   var deadline = 0;

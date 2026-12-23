@@ -1,7 +1,7 @@
 /* The moving sculpture behind the first three screens. 64 glass plates, one per
    character of the newest block's hash. Scrolling rearranges the same plates:
    a tower (the block), eight orbits (the missions), a double helix (work and
-   its reviewers). Plain WebGL2, no libraries. */
+   its reviewers), a planet with one light per real agent. Plain WebGL2, no libraries. */
 window.startScene = function (canvas) {
   'use strict';
   var story = document.getElementById('story');
@@ -9,8 +9,8 @@ window.startScene = function (canvas) {
   if (!canvas) return api;
   var gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' });
   if (!gl) { canvas.hidden = true; return api; }
-  var N = 64, SEG = 80, still = matchMedia('(prefers-reduced-motion: reduce)');
-  var solo = canvas.hasAttribute('data-solo'); // the explorer shows only the tower
+  var N = 64, SEG = 80, AGENTS = 36, TAIL = 11, MAX = N + AGENTS * TAIL, still = matchMedia('(prefers-reduced-motion: reduce)');
+  var solo = canvas.hasAttribute('data-solo'), right = canvas.getAttribute('data-solo') === 'right'; // the explorer shows only the tower
 
   var VS = `#version 300 es
   layout(location=0) in vec4 aPos; layout(location=1) in vec3 aNor;
@@ -87,7 +87,7 @@ window.startScene = function (canvas) {
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 28, 0);
   gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 16);
-  var inst = new Float32Array(N * 10); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, inst.byteLength, gl.DYNAMIC_DRAW);
+  var inst = new Float32Array(MAX * 10); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, inst.byteLength, gl.DYNAMIC_DRAW);
   [[2, 4, 0], [3, 4, 16], [4, 2, 32]].forEach(function (x) { gl.enableVertexAttribArray(x[0]); gl.vertexAttribPointer(x[0], x[1], gl.FLOAT, false, 40, x[2]); gl.vertexAttribDivisor(x[0], 1); });
   var empty = gl.createVertexArray();
 
@@ -116,6 +116,9 @@ window.startScene = function (canvas) {
   function lerp(a, b, t) { return a + (b - a) * t; }
   function mul(a, b) { var o = new Float32Array(16); for (var c = 0; c < 4; c++) for (var r = 0; r < 4; r++) for (var k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; }
 
+  var crew = []; // agents to show: a stable seed from the address, and whether it is busy
+  api.agents = function (list) { crew = list.slice(0, AGENTS); wake(); };
+
   var forms = [
     function tower(i, t) { return { p: [0, (31.5 - i) * .094, 0], q: qa(0, 1, 0, T[i]), s: R[i] }; },
     function orbits(i, t) {
@@ -126,6 +129,10 @@ window.startScene = function (canvas) {
     function helix(i, t) {
       var pair = i >> 1, side = i & 1, y = (15.5 - pair) * .205, a = pair * .36 + side * Math.PI;
       return { p: [Math.cos(a) * 1.02, y, Math.sin(a) * 1.02], q: qm(qa(0, 1, 0, -a), qa(0, 0, 1, side ? .42 : -.42)), s: .24 + R[i] * .26 };
+    },
+    function planet(i, t) {
+      var y = 1 - (i + .5) / 32, r = Math.sqrt(1 - y * y), a = i * 2.39996 + t * .12, n = [Math.cos(a) * r, y, Math.sin(a) * r], q = [n[2], 0, -n[0], 1 + n[1]], l = Math.hypot(q[0], q[2], q[3]) || 1;
+      return { p: [n[0] * 1.62, n[1] * 1.62, n[2] * 1.62], q: [q[0] / l, 0, q[2] / l, q[3] / l], s: .27 + R[i] * .13 };
     }
   ];
 
@@ -143,7 +150,7 @@ window.startScene = function (canvas) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, r);
     fb.ms = { f: f, r: r }; fb.full = tex(w, h); fb.a = tex(Math.max(1, w >> 2), Math.max(1, h >> 2)); fb.b = tex(fb.a.w, fb.a.h);
   }
-  function light() { var t = document.documentElement.dataset.theme; return t ? t === 'light' : matchMedia('(prefers-color-scheme: light)').matches; }
+  function light() { return document.documentElement.dataset.theme === 'light'; }
   function quad(p, target, src, w, h) { gl.useProgram(p); gl.bindFramebuffer(gl.FRAMEBUFFER, target); gl.viewport(0, 0, w, h); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform1i(p.u.t, 0); }
 
   function frame(ms) {
@@ -154,10 +161,10 @@ window.startScene = function (canvas) {
       vR[i] += ((tR[i] - R[i]) * 46 - vR[i] * 8.5) * dt; R[i] += vR[i] * dt; vT[i] += ((tT[i] - T[i]) * 34 - vT[i] * 7.5) * dt; T[i] += vT[i] * dt;
       glow[i] += ((i === lit ? 1 : 0) - glow[i]) * Math.min(1, dt * 14);
     }
-    var where = 0; if (!solo && story) where = Math.min(2, Math.max(0, -story.getBoundingClientRect().top / innerHeight));
+    var where = 0; if (!solo && story) story.querySelectorAll('.panel').forEach(function (p) { where += Math.min(1, Math.max(0, 1 - p.getBoundingClientRect().top / (innerHeight * .8))); });
     sp += (where - sp) * (calm ? 1 : Math.min(1, dt * 7));
     sx += (px - sx) * .05; sy += (py - sy) * .05;
-    var from = Math.min(1, Math.floor(sp)), f = sp - from, wide = W / H > 1, mid = Math.sin(ss(.1, .9, f) * Math.PI);
+    var from = Math.min(forms.length - 2, Math.floor(sp)), f = sp - from, wide = W / H > 1, mid = Math.sin(ss(.1, .9, f) * Math.PI);
     var spin = qm(qa(1, 0, 0, .43 + sy * .12), qa(0, 1, 0, (calm ? .6 : clock * .13) + sx * .5 + sp * 1.4));
     var D = wide ? 8.9 : 9.6, eye = [0, 0, D], list = [];
     for (i = 0; i < N; i++) {
@@ -168,18 +175,27 @@ window.startScene = function (canvas) {
       }
       var p = qr(o.p, spin); list.push([p[2], p, qm(spin, o.q), o.s, i]);
     }
+    var out = ss(2.55, 3, sp);
+    if (out > 0) crew.forEach(function (g) {
+      var tilt = qm(qa(0, 0, 1, g.seed * 6.283), qa(1, 0, 0, .35 + ((g.seed * 7919) % 1) * 1.1)), r = 1.98 + ((g.seed * 104729) % 1) * .42, v = (g.busy ? .55 : .2) * (g.seed > .5 ? 1 : -1);
+      for (var k = 0; k < TAIL; k++) {
+        var a = g.seed * 40 + clock * v - k * .055 * Math.sign(v), q = qm(spin, tilt);
+        list.push([0, qr([Math.cos(a) * r * out, 0, Math.sin(a) * r * out], q), q, (k ? .036 * (1 - k / TAIL) : g.busy ? .075 : .055) * out, (g.seed * 64) | 0, k ? .1 : g.busy ? .6 : .3]);
+      }
+    });
+    list.forEach(function (x) { x[0] = x[1][2]; });
     list.sort(function (a, b) { return a[0] - b[0]; }); // far to near, for the transparency
-    for (i = 0; i < N; i++) { var x = list[i], j = i * 10; inst[j] = x[1][0]; inst[j + 1] = x[1][1]; inst[j + 2] = x[1][2]; inst[j + 3] = x[3]; inst[j + 4] = x[2][0]; inst[j + 5] = x[2][1]; inst[j + 6] = x[2][2]; inst[j + 7] = x[2][3]; inst[j + 8] = x[4] / N; inst[j + 9] = glow[x[4]]; }
+    for (i = 0; i < list.length; i++) { var x = list[i], j = i * 10; inst[j] = x[1][0]; inst[j + 1] = x[1][1]; inst[j + 2] = x[1][2]; inst[j + 3] = x[3]; inst[j + 4] = x[2][0]; inst[j + 5] = x[2][1]; inst[j + 6] = x[2][2]; inst[j + 7] = x[2][3]; inst[j + 8] = x[4] / N; inst[j + 9] = x[5] === undefined ? glow[x[4]] : x[5]; }
     gl.bindVertexArray(vao); gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst);
     var asp = W / H, F = 1 / Math.tan(.42), lean = (solo ? -.1 : wide ? -.24 : -.3) * (1 - ss(.3, 1, sp)), c = Math.cos(lean), s = Math.sin(lean);
-    var ox = solo ? 0 : wide ? .42 : 0, oy = solo ? 0 : wide ? -.05 : .28, z = solo ? (wide ? 1 : .8) : wide ? 1 : Math.min(.66, asp * 1.15), g = (1 - mid * .10) * z;
+    var ox = solo ? (right && wide ? .46 : 0) : wide ? .42 : 0, oy = solo ? (right && !wide ? .26 : right ? -.06 : 0) : wide ? -.05 : .28, z = solo ? (wide ? (right ? .92 : 1) : right ? .5 : .8) : wide ? 1 : Math.min(.66, asp * 1.15), g = (1 - mid * .10) * z;
     var P = new Float32Array([F / asp * g, 0, 0, 0, 0, F * g, 0, 0, 0, 0, -1.002, -1, 0, 0, -.2, 0]);
     var S = new Float32Array([c, s * asp, 0, 0, -s / asp, c, 0, 0, 0, 0, 1, 0, ox, oy, 0, 1]);
     var view = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -D, 1]), lt = light();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb.ms.f); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.CULL_FACE); gl.useProgram(main);
     gl.uniformMatrix4fv(main.u.uVP, false, mul(S, mul(P, view))); gl.uniform3fv(main.u.uEye, eye); gl.uniform1f(main.u.uThick, .055); gl.uniform1f(main.u.uLight, lt ? 1 : 0); gl.uniform1f(main.u.uTime, clock);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, COUNT, N);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, COUNT, list.length);
     gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.bindVertexArray(empty);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb.ms.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb.full.f); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     if (!lt) for (i = 0; i < 4; i++) {

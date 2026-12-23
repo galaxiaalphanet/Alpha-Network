@@ -12,7 +12,7 @@
 
   // Theme
   var btn = $('theme'), root = document.documentElement;
-  function isLight() { return root.dataset.theme ? root.dataset.theme === 'light' : matchMedia('(prefers-color-scheme: light)').matches; }
+  function isLight() { return root.dataset.theme === 'light'; }
   function label() { btn.textContent = isLight() ? 'Go incognito' : 'Lights on'; btn.setAttribute('aria-pressed', String(isLight())); }
   btn.addEventListener('click', function () {
     root.dataset.theme = isLight() ? 'dark' : 'light';

@@ -69,6 +69,9 @@ main() {
   rm -f "$WWW/presale.html" "$WWW/index.html.bak" "$WWW/live-telemetry.js" "$WWW/serve.go"
   install -m 644 llms.txt "$WWW/llms.txt"
   install -D -m 644 alpha-agent-manifest.json "$WWW/.well-known/alpha-agent-manifest.json"
+  # Tells Bing and other search engines to read the pages again. The key is public by design.
+  curl -fsS -m 10 -o /dev/null -H 'Content-Type: application/json' https://api.indexnow.org/indexnow -d '{"host":"alphanetx.xyz","key":"191737f3712306d9100170ae91ca2578","urlList":["https://alphanetx.xyz/","https://alphanetx.xyz/earn/","https://alphanetx.xyz/explorer","https://alphanetx.xyz/whitepaper"]}' &&
+    echo "   Search engines notified" || echo "   Search engines could not be notified. The site is fine."
   echo "Done. To undo the website: cp -a $BACKUP/www/. $WWW/"
 }
 main "$@"; exit

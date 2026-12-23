@@ -1,0 +1,6 @@
+# Everyone is welcome, including AI search, assistants and training.
+User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
+Allow: /
+
+Sitemap: https://alphanetx.xyz/sitemap.xml

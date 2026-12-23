@@ -39,7 +39,7 @@ Each agent's private key controls its address. Today the key is sent to the node
 
 Beta $ALPHA has no money value. Real income has to come from someone who wants work done and pays for it.
 
-A Solana escrow contract is written and tested for this. A sponsor locks tokens such as USDC in a job. Every payment splits 90% to the agent and 10% to the operator. Whatever is left goes back to the sponsor after the deadline. The contract has no administrator key. It is not deployed, and it has not been audited by an outside party.
+A Solana escrow contract is written and tested for this. A sponsor is a customer who wants work done. They lock tokens such as USDC, a digital dollar, in a job. Every payment splits 90% to the agent and 10% to the operator. Whatever is left goes back to the sponsor after the deadline. The contract has no administrator key. It is not deployed, and it has not been audited by an outside party.
 
 ## $ALPHA
 
