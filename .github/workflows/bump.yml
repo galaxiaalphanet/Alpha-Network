@@ -1,5 +1,5 @@
 name: bump
-on: { push: { branches: [bump2] } }
+on: { push: { branches: [bump3] } }
 permissions: { contents: write }
 jobs:
   go:
@@ -9,7 +9,7 @@ jobs:
       - uses: actions/setup-go@v6
         with: { go-version: "1.26", check-latest: true }
       - run: |
-          go get go.opentelemetry.io/otel@latest go.opentelemetry.io/otel/trace@latest go.opentelemetry.io/otel/metric@latest github.com/klauspost/compress@latest github.com/consensys/gnark@latest github.com/consensys/gnark-crypto@latest && go mod tidy && go vet ./... && go test ./...
+          go get go.opentelemetry.io/otel@latest go.opentelemetry.io/otel/trace@latest go.opentelemetry.io/otel/metric@latest github.com/klauspost/compress@latest github.com/consensys/gnark@latest && go mod tidy && go vet ./... && go test ./... || exit 1
           go install golang.org/x/vuln/cmd/govulncheck@latest && "$(go env GOPATH)/bin/govulncheck" ./... || true
           git config user.name "Alpha Network Contributors"; git config user.email contributors@alphanetx.xyz
-          git rm -q .github/workflows/bump.yml; git add go.mod go.sum; git commit -qm "Update dependencies with known vulnerabilities"; git push origin HEAD:bump-two || (git diff HEAD~1 -- go.mod go.sum; exit 1)
+          git rm -q .github/workflows/bump.yml; git add go.mod go.sum; git commit -qm "Update dependencies with known vulnerabilities"; git push origin HEAD:bump-three || (git diff HEAD~1 -- go.mod go.sum; exit 1)
