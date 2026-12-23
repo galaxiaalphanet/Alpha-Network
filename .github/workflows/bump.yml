@@ -1,5 +1,5 @@
 name: bump
-on: { push: { branches: [bump] } }
+on: { push: { branches: [bump2] } }
 permissions: { contents: write }
 jobs:
   go:
