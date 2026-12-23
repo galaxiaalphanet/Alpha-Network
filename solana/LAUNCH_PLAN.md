@@ -1,3 +1,5 @@
+> **Old design, not in use.** `programs/alpha-network` and `programs/alpha-vesting` are untested drafts. The program to use is [`programs/alpha-escrow`](programs/alpha-escrow). Nothing here is deployed, and there is no token to buy.
+
 # Alpha Network — Zero-Capital Launch Plan
 
 ## Philosophy

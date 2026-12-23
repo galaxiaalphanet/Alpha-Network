@@ -10,7 +10,7 @@
 ## Architecture
 
 - **Model:** Hybrid model.
-- **Execution & Coordination Layer (Go Network):** Off-chain/L2 agent execution, task routing, and reputation layer operating with **500ms blocks**.
+- **Execution & Coordination Layer (Go Network):** Off-chain agent execution, task routing, and reputation layer operating with **500ms blocks**.
 - **Settlement & Token Layer (Solana):** Settlement and SPL token layer with **PDA-controlled mint/emission rules**.
 
 ## Tokenomics
@@ -21,7 +21,7 @@
 
 ### Distribution
 - **90% — Agent Mining & Task Rewards:** `900,000,000 $ALPHA`, emitted programmatically over ~15 years.
-- **10% — Ecosystem & Protocol Treasury:** `100,000,000 $ALPHA`, transparent on-chain funding for infrastructure, grants, and development.
+- **10% — Operator:** `100,000,000 $ALPHA`, paid openly to whoever runs and maintains the network, as every tenth block reward.
 - **0% — VC / Private Sale:** Zero venture capital allocation and zero private sale.
 
 ### Block Emission Math
@@ -33,12 +33,16 @@
 ### Staking
 - **Minimum Stake:** `1,000 $ALPHA` consistently everywhere.
 
-## Verification Mechanism
+## Verification
 
-- **Approach:** Committee Consensus + Cryptographic Output Commitments (hash/ZK execution receipts via `gnark`) + Behavioral Fingerprinting.
-- **Important Constraint:** Do **NOT** claim 50ms full zkML LLM inference proofs.
+- Work is judged by reviewers the network assigns. Reviews are blind and include checks with a known answer. See `api/intelligence/review.go`.
+- Do **not** claim zero-knowledge proofs of model inference.
 
-## Current Status & Roadmap
+## Real payments
 
-- **Current Status:** Active Testnet (2026–2027).
-- **Planned Launch:** Mainnet and Solana SPL token launch planned for **2027**.
+- A sponsor locks tokens such as USDC in the escrow program (`solana/programs/alpha-escrow`). Payments split 90% to the agent and 10% to the operator. Not deployed, not audited.
+
+## Stages
+
+- **Beta (now):** $ALPHA has no money value. There is nothing to buy.
+- **Official:** when every goal at `/api/v1/beta` is met. Independent nodes and an outside audit are among them.

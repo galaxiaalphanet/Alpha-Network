@@ -80,6 +80,8 @@ type SolutionData struct {
 	Confidence     float64  `json:"confidence"`
 	Perspectives   []string `json:"perspectives,omitempty"` // which angles agent covered
 	EstimatedScore float64  `json:"estimated_score,omitempty"`
+	BuildsOn       string   `json:"builds_on,omitempty"` // solution_id of earlier work this extends
+	Sources        []string `json:"sources,omitempty"`
 }
 
 // DataLabelData — human labeled an AI output

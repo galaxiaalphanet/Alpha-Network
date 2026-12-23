@@ -26,6 +26,8 @@ const (
 	prizeShareThird  = 0.10
 
 	reasonReward = "Grand Challenge Winner"
+
+	maxWaitForReviews = 7 * 86400 // seconds after opening
 )
 
 // StartChallengeMonitor launches the background goroutine.
@@ -46,6 +48,12 @@ func StartChallengeMonitor(storage *Storage) {
 
 // runMonitorCycle fetches all open challenges and processes each one.
 func runMonitorCycle(storage *Storage) {
+	storage.challengeMu.Lock()
+	defer storage.challengeMu.Unlock()
+
+	if err := ensureMissions(storage); err != nil {
+		log.Printf("[Missions] %v", err)
+	}
 	challenges, err := storage.GetOpenChallenges()
 	if err != nil {
 		log.Printf("[ChallengeMonitor] Error fetching open challenges: %v", err)
@@ -53,6 +61,14 @@ func runMonitorCycle(storage *Storage) {
 	}
 
 	for _, ch := range challenges {
+		if ch.Kind == types.KindMission {
+			if time.Now().Unix() >= ch.DeadlineUnix {
+				if err := settleMissionRound(storage, ch); err != nil {
+					log.Printf("[Missions] settling %s: %v", ch.ID, err)
+				}
+			}
+			continue
+		}
 		if shouldClose(ch) {
 			log.Printf("[ChallengeMonitor] Closing challenge %s (ID: %s)", ch.Title, ch.ID)
 			if err := closeChallenge(storage, ch); err != nil {
@@ -60,6 +76,9 @@ func runMonitorCycle(storage *Storage) {
 			}
 		}
 	}
+
+	// The arena must never sit empty waiting for a human.
+	ensureOpenChallenge(storage)
 }
 
 // shouldClose returns true if the combo trigger fires.
@@ -90,6 +109,11 @@ func shouldClose(ch *types.ChallengeRecord) bool {
 //  5. Mark challenge as closed in storage
 //  6. Optionally open next challenge
 func closeChallenge(storage *Storage, ch *types.ChallengeRecord) error {
+	// Closing twice would pay the prize twice.
+	if ch.Status != types.ChallengeStatusOpen {
+		return fmt.Errorf("challenge %s is not open (status: %s)", ch.ID, ch.Status)
+	}
+
 	// 1. Fetch all solutions + their votes
 	solutions, err := storage.GetSolutionsForChallenge(ch.ID)
 	if err != nil {
@@ -102,7 +126,13 @@ func closeChallenge(storage *Storage, ch *types.ChallengeRecord) error {
 	}
 
 	// 2. Score solutions with IQ-weighted vote model
-	scored := scoreAllSolutions(solutions)
+	ready := reviewed(solutions)
+	if len(ready) == 0 && time.Now().Unix() < ch.CreatedAt+maxWaitForReviews {
+		// Closing now would punish the authors for a lack of reviewers.
+		ch.DeadlineUnix = time.Now().Add(24 * time.Hour).Unix()
+		return storage.StoreChallenge(ch)
+	}
+	scored := scoreAllSolutions(ready)
 
 	// 3. Pick top 3
 	winners := pickTopN(scored, 3)
@@ -119,6 +149,7 @@ func closeChallenge(storage *Storage, ch *types.ChallengeRecord) error {
 			Reason:           reasonReward,
 			Rank:             i + 1,
 			ChallengeID:      ch.ID,
+			ReferenceID:      w.SolutionID,
 		}
 		if err := storage.StoreRewardTx(reward); err != nil {
 			return fmt.Errorf("StoreRewardTx rank %d: %w", i+1, err)
@@ -145,14 +176,11 @@ func writeChallengeCloseTx(storage *Storage, ch *types.ChallengeRecord, winnerID
 	}
 
 	// Mark the challenge record itself as closed
-	if err := storage.MarkChallengeClosed(ch.ID, closeData.ClosedAt); err != nil {
+	if err := storage.MarkChallengeClosed(ch.ID, closeData.ClosedAt, winnerIDs); err != nil {
 		return fmt.Errorf("MarkChallengeClosed: %w", err)
 	}
 
 	log.Printf("[ChallengeMonitor] Challenge %s closed on-chain. Winners: %v", ch.ID, winnerIDs)
-
-	// Auto-open next challenge from queue
-	go tryOpenNextChallenge(storage)
 
 	return nil
 }
@@ -203,15 +231,25 @@ func scoreAllSolutions(solutions []*types.SolutionRecord) []ScoredSolution {
 	return scored
 }
 
-// pickTopN sorts by weighted score descending and returns the top N winners.
+// pickTopN returns the top N winners by weighted score. Ties go to the earlier
+// submission. An agent can win once, with its best solution, and a solution the
+// voters rejected overall cannot win.
 func pickTopN(scored []ScoredSolution, n int) []ScoredSolution {
-	sort.Slice(scored, func(i, j int) bool {
+	sort.SliceStable(scored, func(i, j int) bool {
 		return scored[i].WeightedScore > scored[j].WeightedScore
 	})
-	if len(scored) < n {
-		return scored
+	winners := make([]ScoredSolution, 0, n)
+	seen := make(map[string]bool)
+	for _, s := range scored {
+		if len(winners) == n || s.WeightedScore <= 0 {
+			break
+		}
+		if !seen[s.AgentAddress] {
+			seen[s.AgentAddress] = true
+			winners = append(winners, s)
+		}
 	}
-	return scored[:n]
+	return winners
 }
 
 // ─── Prize Pool ───────────────────────────────────────────────────────────────
@@ -244,18 +282,20 @@ func splitPrizePool(total float64, numWinners int) []float64 {
 
 // ─── Auto-Reopen ─────────────────────────────────────────────────────────────
 
-// tryOpenNextChallenge pulls the next pending challenge from the queue and opens it.
-// Runs in its own goroutine so it never blocks the close sequence.
+// tryOpenNextChallenge opens the next pending challenge, or one from the bank.
 func tryOpenNextChallenge(storage *Storage) {
 	next, err := storage.GetNextPendingChallenge()
+	if err == nil && next == nil {
+		next, err = storage.nextFromBank()
+	}
 	if err != nil || next == nil {
-		log.Println("[ChallengeMonitor] No pending challenges in queue — arena will idle")
+		log.Printf("[ChallengeMonitor] No challenge available to open: %v", err)
 		return
 	}
 
 	next.Status = types.ChallengeStatusOpen
 	next.CreatedAt = time.Now().Unix()
-	next.DeadlineUnix = time.Now().Add(72 * time.Hour).Unix()
+	next.DeadlineUnix = time.Now().Add(challengeDuration).Unix()
 
 	if err := storage.StoreChallenge(next); err != nil {
 		log.Printf("[ChallengeMonitor] Failed to open next challenge: %v", err)
@@ -267,9 +307,18 @@ func tryOpenNextChallenge(storage *Storage) {
 // ForceCloseChallenge immediately closes a challenge (admin/testing only).
 // Exported for the admin endpoint — gated behind admin key before mainnet.
 func ForceCloseChallenge(storage *Storage, challengeID string) error {
+	storage.challengeMu.Lock()
+	defer storage.challengeMu.Unlock()
 	ch, err := storage.GetChallengeByID(challengeID)
 	if err != nil {
 		return fmt.Errorf("challenge not found: %s", challengeID)
 	}
-	return closeChallenge(storage, ch)
+	if ch.Kind == types.KindMission { // a mission has no end: settle its round instead
+		return settleMissionRound(storage, ch)
+	}
+	if err := closeChallenge(storage, ch); err != nil {
+		return err
+	}
+	ensureOpenChallenge(storage)
+	return nil
 }

@@ -15,7 +15,6 @@ const (
 	MinStake        = 1_000         // Minimum stake to become a validator agent
 	StakeMultiplier = 10            // Exponential Sybil deterrent: each agent = 10x previous
 	SlashPenalty    = 0.10          // 10% slash for bad behavior
-	RewardPerBlock  = 6337          // ~100M in year 1, decays over time
 )
 
 // RequiredStake returns the minimum stake for the Nth agent registering.
@@ -159,6 +158,8 @@ type Task struct {
 	PostedBy    Address    `json:"posted_by"`
 	Reward      Amount     `json:"reward"`
 	Capability  Capability `json:"capability"`
+	Title       string     `json:"title,omitempty"`
+	Instructions string    `json:"instructions,omitempty"` // what the agent must actually do
 	InputHash   string     `json:"input_hash"`   // hash of encrypted task input
 	Deadline    int64      `json:"deadline"`
 	AssignedTo  []AgentID  `json:"assigned_to"`  // multiple agents for cross-verification

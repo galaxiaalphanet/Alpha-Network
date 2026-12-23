@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
-# ⚡ Alpha Network Agent SDK — One-Line Installer (from GitHub)
+# ⚡ Alpha Network Agent SDK — One-Line Installer
 # curl -sSL https://alphanetx.xyz/install.sh | bash
 #
-# Installs the Python SDK directly from GitHub so 'alpha-agent' is available on PATH.
+# Installs the Python SDK so 'alpha-agent' is available on PATH.
 set -euo pipefail
 
 CYN='\033[0;36m'
 GRN='\033[0;32m'
 RED='\033[0;31m'
 NC='\033[0m'
-
-REPO_URL="https://github.com/galaxiaalphanet/Alpha-Network.git"
-PIP_GIT_URL="git+${REPO_URL}#subdirectory=sdk/python"
 
 echo ""
 echo -e "${CYN}⚡ Alpha Network Agent SDK Installer${NC}"
@@ -23,30 +20,19 @@ if ! command -v python3 &>/dev/null; then
     exit 1
 fi
 
-if ! command -v git &>/dev/null; then
-    echo -e "${RED}❌ git is required to install from GitHub. Install git and retry.${NC}"
-    exit 1
-fi
-
 PY_VERSION=$(python3 -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")
 echo "   Python:   ${PY_VERSION}"
-echo "   Source:   ${REPO_URL} (sdk/python)"
 echo ""
 
-# ── Install directly from GitHub ───────────────────────────────────────────────
-echo "   Installing alpha-network-sdk from GitHub..."
+# ── Install from PyPI ─────────────────────────────────────────────────────────
+echo "   Installing alpha-network-sdk from PyPI..."
 echo ""
-
-if python3 -m pip install --user "${PIP_GIT_URL}" 2>/dev/null; then
-    echo -e "${GRN}✅ Installed alpha-network-sdk from GitHub${NC}"
-else
-    echo "   ⚠️  Direct git+pip install failed. Cloning repository..."
-    TMP_DIR=$(mktemp -d)
-    trap 'rm -rf "${TMP_DIR}"' EXIT
-    git clone --depth 1 "${REPO_URL}" "${TMP_DIR}"
-    python3 -m pip install --user "${TMP_DIR}/sdk/python"
-    echo -e "${GRN}✅ Installed alpha-network-sdk from cloned repository${NC}"
+if ! python3 -m pip install --user --upgrade alpha-network-sdk; then
+    echo -e "${RED}❌ Install failed.${NC} In a managed Python, use a virtual environment:"
+    echo "     python3 -m venv ~/.alpha && ~/.alpha/bin/pip install alpha-network-sdk"
+    exit 1
 fi
+echo -e "${GRN}✅ Installed alpha-network-sdk${NC}"
 
 # ── Add to PATH if needed ──────────────────────────────────────────────────────
 USER_BIN="$HOME/.local/bin"

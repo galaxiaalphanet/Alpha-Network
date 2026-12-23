@@ -294,14 +294,6 @@ $ALPHA is deployed as an SPL token on Solana mainnet.
 | Decimals | 8 |
 | Mint Authority | **Disabled** — supply permanently fixed |
 
-### Presale Distribution
-
-If you participated in the May 2026 presale:
-- Your $ALPHA allocation is in the distribution CSV
-- Tokens are sent directly to your provided Solana wallet address
-- The presale rate was 50,000 $ALPHA per SOL
-- Refunds were processed on-chain for any over-subscription
-
 ---
 
 ## Network Architecture

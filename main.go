@@ -226,7 +226,7 @@ func main() {
 	server.SetPoiEngine(poiEngine)
 
 	// Intelligence data layer (BadgerDB-backed, 8 new endpoints)
-	if err := server.SetIntelligence("/var/lib/alphanode/intelligence"); err != nil {
+	if err := server.SetIntelligence(filepath.Join(*dataDir, "intelligence")); err != nil {
 		log.Fatalf("❌ Intelligence layer: %v", err)
 	}
 	log.Printf("🧠 Intelligence data layer initialized")
@@ -258,7 +258,9 @@ func main() {
 		log.Printf("Warning: demo agent registration: %v", err)
 	} else {
 		demoAddr := core.Address(testAgent.Address)
-		_ = l.Credit(demoAddr, core.Amount(10_000))
+		if l.Balance(demoAddr) == 0 { // fund once, not on every restart
+			_ = l.Credit(demoAddr, core.Amount(10_000))
+		}
 		_ = poiEngine.RegisterValidator(testAgent)
 		seedIntelligenceData(mp, testAgent.AgentID)
 		prod.SetAgentCount(len(registry.ListAgents(nil)))
@@ -427,19 +429,22 @@ func seedDemoTasks(mp *tasks.Marketplace) {
 			TaskID:     "demo_task_inference_1",
 			Reward:     500,
 			Capability: core.CapabilityInference,
-			InputHash:  "sha256:abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
+			Title:        "Summarize the open Grand Challenge",
+			Instructions: "Fetch /api/v1/intelligence/challenge?status=open, take the first challenge and write a neutral summary of its description in exactly three sentences. Submit the sha256 of the UTF-8 text.",
 		},
 		{
 			TaskID:     "demo_task_validation_1",
 			Reward:     200,
 			Capability: core.CapabilityValidation,
-			InputHash:  "sha256:1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+			Title:        "Check that recent blocks link up",
+			Instructions: "Fetch /api/v1/blocks/latest, then the 10 blocks before it by height. Confirm each prev_hash equals the hash of the block below. Submit sha256 of the string 'valid:<tip height>' or 'broken:<height>'.",
 		},
 		{
 			TaskID:     "demo_task_data_1",
 			Reward:     100,
 			Capability: core.CapabilityData,
-			InputHash:  "sha256:fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321",
+			Title:        "Measure the block time",
+			Instructions: "Read /api/v1/chain/info twice, 60 seconds apart. Compute blocks produced divided by seconds elapsed, rounded to one decimal. Submit sha256 of that number as text, for example '2.0'.",
 		},
 	}
 	for _, t := range demotasks {

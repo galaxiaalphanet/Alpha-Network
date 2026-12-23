@@ -14,6 +14,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -32,9 +34,11 @@ const (
 	blockInterval    = 500 * time.Millisecond
 	mempoolCap       = 10_000
 	rewardAddr       = core.Address("alpha1_protocol_treasury")
-	operatorAddr     = core.Address("alpha19m8uguks3xnvynzt58vp4ugj6acvzncax23799") // Operator — 10% operator share
-	operatorShare    = core.Amount(10) // 10% to node operator
 	statsLogInterval = 10 * time.Second
+
+	// maxBlocksInMemory bounds the in-memory chain. Older blocks are served from
+	// the store. Without a bound the node leaks ~170k blocks/day and is OOM-killed.
+	maxBlocksInMemory = 1024
 )
 
 // ChainStats is a snapshot of current chain performance metrics
@@ -279,7 +283,7 @@ func (p *BlockProducer) IncorporateExternalBlock(block *core.Block) error {
 	}
 
 	// Append to chain
-	p.chain = append(p.chain, block)
+	p.appendBlockLocked(block)
 	atomic.StoreUint64(&p.height, block.Height)
 
 	// Persist to store
@@ -353,9 +357,11 @@ func (p *BlockProducer) SubmitTransaction(tx *core.Transaction) error {
 // Falls back to the persistent store when the block is not in memory.
 func (p *BlockProducer) GetBlock(height uint64) *core.Block {
 	p.mu.RLock()
-	inChain := int(height) < len(p.chain)
-	if inChain {
-		block := p.chain[height]
+	// Match on Height, never on slice position: after a restart or a trim the
+	// slice does not start at genesis. The slice is ordered by height.
+	i := sort.Search(len(p.chain), func(i int) bool { return p.chain[i].Height >= height })
+	if i < len(p.chain) && p.chain[i].Height == height {
+		block := p.chain[i]
 		p.mu.RUnlock()
 		return block
 	}
@@ -370,6 +376,19 @@ func (p *BlockProducer) GetBlock(height uint64) *core.Block {
 		}
 	}
 	return nil
+}
+
+// appendBlockLocked adds a block and drops the oldest ones beyond
+// maxBlocksInMemory. Without a store nothing is dropped, because memory is then
+// the only copy. Caller must hold p.mu.
+func (p *BlockProducer) appendBlockLocked(block *core.Block) {
+	p.chain = append(p.chain, block)
+	if p.store == nil || len(p.chain) <= 2*maxBlocksInMemory {
+		return
+	}
+	recent := make([]*core.Block, maxBlocksInMemory, 2*maxBlocksInMemory+1)
+	copy(recent, p.chain[len(p.chain)-maxBlocksInMemory:])
+	p.chain = recent // new backing array, so the old blocks can be collected
 }
 
 // LatestBlock returns the current chain tip block
@@ -495,10 +514,14 @@ func (p *BlockProducer) produceBlock() {
 			}
 			log.Printf("🔄 Bootstrap reward: %d $ALPHA split across %d validators", blockReward, len(pendingProofs))
 		} else {
-			// Distribute block reward: 10% operator, 90% treasury
-			opShare := blockReward * operatorShare / 100
-			_ = p.ledger.Credit(operatorAddr, opShare)
-			_ = p.ledger.Credit(rewardAddr, blockReward-opShare)
+			// The protocol treasury takes the reward, except that the operator, when
+			// one is configured, takes every 10th block. That is an exact 10%:
+			// a percentage of a 1-2 token reward would always round down to 0.
+			to := rewardAddr
+			if operator := os.Getenv("ALPHA_OPERATOR_ADDRESS"); operator != "" && nextHeight%10 == 0 {
+				to = core.Address(operator)
+			}
+			_ = p.ledger.Credit(to, blockReward)
 		}
 	}
 
@@ -524,7 +547,7 @@ func (p *BlockProducer) produceBlock() {
 	block.ComputeHash()
 
 	p.mu.Lock()
-	p.chain = append(p.chain, block)
+	p.appendBlockLocked(block)
 	s := p.store
 	mp := p.marketplace
 	hub := p.hub

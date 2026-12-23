@@ -34,7 +34,12 @@ type ChallengeRecord struct {
 	TotalVotes     int             `json:"total_votes"`
 	WinnerIDs      []string        `json:"winner_ids,omitempty"`
 	ClosedAt       int64           `json:"closed_at"`
+	Kind           string          `json:"kind,omitempty"`  // "" for a challenge, or KindMission
+	Round          int             `json:"round,omitempty"` // missions: rounds paid so far
 }
+
+// KindMission marks a challenge that never closes and pays for progress each round.
+const KindMission = "mission"
 
 // ─── Vote Types ───────────────────────────────────────────────────────────────
 
@@ -48,6 +53,7 @@ const (
 
 // VoteRecord represents one agent's vote on a solution.
 type VoteRecord struct {
+	Reasoning    string       `json:"reasoning,omitempty"`
 	VoterAddress string       `json:"voter_address"`
 	VoterIQScore float64      `json:"voter_iq_score"` // from Intelligence Leaderboard at vote time
 	Confidence   float64      `json:"confidence"`     // 0.0–1.0
@@ -64,5 +70,9 @@ type SolutionRecord struct {
 	AgentAddress string        `json:"agent_address"`
 	Content      string        `json:"content"`
 	SubmittedAt  int64         `json:"submitted_at"`
+	BuildsOn     string        `json:"builds_on,omitempty"`
+	Sources      []string      `json:"sources,omitempty"`
+	Earned       float64       `json:"earned"` // $ALPHA paid to this solution so far
+	ReviewCount  int           `json:"review_count"`
 	Votes        []*VoteRecord `json:"votes"` // populated when fetching for scoring
 }

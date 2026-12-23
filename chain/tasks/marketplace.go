@@ -402,6 +402,9 @@ func (m *Marketplace) VerifyResult(taskID string, results map[core.AgentID]strin
 	sort.Slice(counts, func(i, j int) bool { return counts[i].count > counts[j].count })
 
 	consensusHash = counts[0].hash
+	if len(results) == 0 {
+		consensusHash = majorityHash(m.results[taskID])
+	}
 	consensusAgents := hashVotes[consensusHash]
 
 	// Outliers are all agents not in the consensus group
@@ -437,6 +440,22 @@ func (m *Marketplace) VerifyResult(taskID string, results map[core.AgentID]strin
 	return consensusHash, outliers, nil
 }
 
+// majorityHash returns the most submitted hash; on a tie, the earliest submitted
+// one, so the outcome does not depend on map order.
+func majorityHash(results []*taskResult) string {
+	counts := make(map[string]int, len(results))
+	for _, r := range results {
+		counts[r.resultHash]++
+	}
+	best := ""
+	for _, r := range results {
+		if best == "" || counts[r.resultHash] > counts[best] {
+			best = r.resultHash
+		}
+	}
+	return best
+}
+
 // CompleteTask marks a task as completed with the given consensus hash and triggers
 // reward distribution to all agents that submitted the correct result.
 // Outliers (agents who submitted a wrong result) are slashed 10% of the task reward
@@ -451,6 +470,21 @@ func (m *Marketplace) CompleteTask(taskID string, consensusHash string) error {
 	if !ok {
 		m.mu.Unlock()
 		return fmt.Errorf("task %s not found", taskID)
+	}
+
+	// Paying twice for one task would mint tokens, so completion happens once.
+	if task.Status == core.TaskCompleted {
+		m.mu.Unlock()
+		return fmt.Errorf("task %s is already completed", taskID)
+	}
+	// The winning hash must be the one the submissions agreed on. A caller must
+	// not be able to name its own hash and have everyone else slashed.
+	if agreed := majorityHash(m.results[taskID]); agreed == "" {
+		m.mu.Unlock()
+		return fmt.Errorf("no results submitted for task %s", taskID)
+	} else if consensusHash != agreed {
+		m.mu.Unlock()
+		return fmt.Errorf("consensus_hash does not match the submitted results for task %s", taskID)
 	}
 
 	task.Status = core.TaskCompleted
@@ -529,7 +563,7 @@ func (m *Marketplace) ListPendingTasks(capability *core.Capability) []*core.Task
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
-	var result []*core.Task
+	result := make([]*core.Task, 0) // never nil: agents need [] in JSON, not null
 	for _, task := range m.tasks {
 		if task.Status != core.TaskPending {
 			continue

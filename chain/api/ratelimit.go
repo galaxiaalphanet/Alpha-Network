@@ -12,7 +12,7 @@ import (
 
 const (
 	// freeIPRatePerMin is the default request cap for unauthenticated / unregistered callers.
-	freeIPRatePerMin = 100
+	freeIPRatePerMin = 240
 	// agentRatePerMin is the request cap for callers that provide a valid agent_id header.
 	agentRatePerMin = 1000
 	// bucketRefillInterval is how often the background reaper cleans stale buckets.
@@ -25,8 +25,8 @@ const (
 type tokenBucket struct {
 	mu         sync.Mutex
 	tokens     float64
-	capacity   float64   // max tokens (= rate per minute)
-	ratePerSec float64   // tokens added per second
+	capacity   float64 // max tokens (= rate per minute)
+	ratePerSec float64 // tokens added per second
 	lastAccess time.Time
 }
 
@@ -67,10 +67,10 @@ func (b *tokenBucket) allow() (ok bool, retryAfterSec int) {
 
 // RateLimiter manages per-IP and per-agent token buckets.
 type RateLimiter struct {
-	mu       sync.RWMutex
+	mu           sync.RWMutex
 	ipBuckets    map[string]*tokenBucket
 	agentBuckets map[string]*tokenBucket
-	stopCh   chan struct{}
+	stopCh       chan struct{}
 }
 
 // NewRateLimiter creates and starts a RateLimiter.
@@ -183,8 +183,6 @@ func extractIP(r *http.Request) string {
 }
 
 // Middleware wraps an http.Handler with rate limiting.
-// If the caller provides a non-empty "agent_id" header it gets the higher agent limit;
-// otherwise the per-IP limit applies.
 func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Phase 4: P2P, sync, and block endpoints are internal peer comm — no rate limiting
@@ -196,17 +194,9 @@ func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 			return
 		}
 
-		agentID := strings.TrimSpace(r.Header.Get("agent_id"))
-
-		var ok bool
-		var retryAfter int
-
-		if agentID != "" {
-			ok, retryAfter = rl.agentBucket(agentID).allow()
-		} else {
-			ip := extractIP(r)
-			ok, retryAfter = rl.ipBucket(ip).allow()
-		}
+		// Always limit by address. A caller can invent any agent_id header, so it
+		// must not unlock a higher limit.
+		ok, retryAfter := rl.ipBucket(extractIP(r)).allow()
 
 		if !ok {
 			w.Header().Set("Retry-After", fmt.Sprintf("%d", retryAfter))

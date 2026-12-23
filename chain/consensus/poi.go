@@ -137,7 +137,7 @@ func (e *PoIEngine) RunConsensus(blockHeight uint64) (*ConsensusResult, error) {
 	result.ValidatorID = e.selectProposer(majorityCluster, blockHeight)
 
 	// Reward majority cluster, slash outliers
-	blockReward := core.Amount(core.RewardPerBlock)
+	blockReward := RewardForBlock(blockHeight)
 
 	for _, proof := range proofs {
 		if e.inCluster(proof, majorityCluster) {
@@ -389,8 +389,11 @@ const BlocksPerYear = (365 * 24 * 60 * 60 * 1000) / core.BlockTimeMs // ~63M blo
 // RewardForBlock calculates the per-block reward for a given block height
 func RewardForBlock(blockHeight uint64) core.Amount {
 	year := int(blockHeight/BlocksPerYear) + 1
-	yearlyEmission := EmissionSchedule(year)
-	return yearlyEmission / core.Amount(BlocksPerYear)
+	yearlyEmission := int64(EmissionSchedule(year))
+	pos := int64(blockHeight % BlocksPerYear)
+	// Amounts are whole tokens, so ~1.58/block is paid as a mix of 1s and 2s that
+	// adds up to exactly the yearly emission. Plain division would round to 1.
+	return core.Amount(yearlyEmission*(pos+1)/BlocksPerYear - yearlyEmission*pos/BlocksPerYear)
 }
 
 // TimeUntilBlock estimates when a block will be produced

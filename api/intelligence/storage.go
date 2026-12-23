@@ -1,6 +1,7 @@
 package intelligence
 
 import (
+	"sync"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -30,6 +31,11 @@ const (
 // ─────────────────────────────────────────────
 type Storage struct {
 	db *badger.DB
+
+	challengeMu sync.Mutex // held while a challenge record is read and rewritten
+
+	// OnReward, if set, moves the tokens for a recorded reward.
+	OnReward func(address string, amount float64)
 }
 
 // NewStorage opens (or creates) the intelligence BadgerDB bucket
@@ -77,6 +83,10 @@ func (s *Storage) StoreEvent(event *types.IntelligenceEvent) error {
 		if err := txn.Set([]byte(typeKey), []byte(event.TxHash)); err != nil {
 			return err
 		}
+		// Index: by time alone (for the live feed)
+		if err := txn.Set([]byte(prefixByTime+event.Timestamp.UTC().Format(timeKeyLayout)+":"+event.TxHash), []byte(event.TxHash)); err != nil {
+			return err
+		}
 		// Index: by agent + timestamp
 		agentKey := fmt.Sprintf("%s%s:%s:%s", prefixByAgent, event.AgentAddress, ts, event.TxHash)
 		if err := txn.Set([]byte(agentKey), []byte(event.TxHash)); err != nil {
@@ -107,6 +117,33 @@ func (s *Storage) StoreEvent(event *types.IntelligenceEvent) error {
 // ─────────────────────────────────────────────
 // AgentStats — running totals per agent
 // ─────────────────────────────────────────────
+const (
+	prefixByTime  = "intel:bytime:"
+	timeKeyLayout = "2006-01-02T15:04:05.000000000Z" // fixed width, so it sorts
+)
+
+// BackfillFeed indexes events stored before the time index existed.
+func (s *Storage) BackfillFeed() error {
+	if have, err := s.scanIndexReverse(prefixByTime, 1); err != nil || len(have) > 0 {
+		return err
+	}
+	hashes, err := s.scanIndexReverse(prefixByType, 1<<30)
+	if err != nil {
+		return err
+	}
+	events, err := s.fetchEventsByHashes(dedupe(hashes))
+	if err != nil {
+		return err
+	}
+	for _, e := range events {
+		key := prefixByTime + e.Timestamp.UTC().Format(timeKeyLayout) + ":" + e.TxHash
+		if err := s.db.Update(func(txn *badger.Txn) error { return txn.Set([]byte(key), []byte(e.TxHash)) }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 type AgentStats struct {
 	Address           string    `json:"address"`
 	TotalEvents       int       `json:"total_events"`
@@ -117,6 +154,7 @@ type AgentStats struct {
 	TotalReward       float64   `json:"total_reward"`
 	AverageConfidence float64   `json:"average_confidence"`
 	LastActive        time.Time `json:"last_active"`
+	FirstSeen         time.Time `json:"first_seen"`
 	// Derived
 	IQScore   float64 `json:"iq_score"`
 	TrustTier string  `json:"trust_tier"`
@@ -139,6 +177,9 @@ func (s *Storage) updateAgentStats(txn *badger.Txn, event *types.IntelligenceEve
 
 	stats.TotalEvents++
 	stats.LastActive = event.Timestamp
+	if stats.FirstSeen.IsZero() {
+		stats.FirstSeen = event.Timestamp
+	}
 
 	switch event.Type {
 	case types.TxTypeSolution:
@@ -200,7 +241,7 @@ func (s *Storage) GetChallenge(challengeID string) (*types.ChallengeRecord, erro
 }
 
 func (s *Storage) ListChallenges(status string, limit int) ([]*types.ChallengeRecord, error) {
-	var challenges []*types.ChallengeRecord
+	challenges := make([]*types.ChallengeRecord, 0) // never nil: JSON needs [], not null
 	err := s.db.View(func(txn *badger.Txn) error {
 		opts := badger.DefaultIteratorOptions
 		opts.PrefetchSize = 20
@@ -221,9 +262,6 @@ func (s *Storage) ListChallenges(status string, limit int) ([]*types.ChallengeRe
 			}); err != nil {
 				return err
 			}
-			if len(challenges) >= limit {
-				break
-			}
 		}
 		return nil
 	})
@@ -231,6 +269,9 @@ func (s *Storage) ListChallenges(status string, limit int) ([]*types.ChallengeRe
 	sort.Slice(challenges, func(i, j int) bool {
 		return challenges[i].CreatedAt > challenges[j].CreatedAt
 	})
+	if len(challenges) > limit {
+		challenges = challenges[:limit]
+	}
 	return challenges, err
 }
 
@@ -240,7 +281,7 @@ func (s *Storage) ListChallenges(status string, limit int) ([]*types.ChallengeRe
 
 // GetFeed returns the most recent intelligence events (newest first)
 func (s *Storage) GetFeed(limit, offset int) ([]*types.IntelligenceEvent, error) {
-	hashes, err := s.scanIndexReverse(prefixByType, limit+offset)
+	hashes, err := s.scanIndexReverse(prefixByTime, limit+offset)
 	if err != nil {
 		return nil, err
 	}
@@ -285,7 +326,7 @@ func (s *Storage) GetModelFeed(limit int) ([]*types.IntelligenceEvent, error) {
 
 // GetLeaderboard returns top agents by IQ score
 func (s *Storage) GetLeaderboard(limit int) ([]*AgentStats, error) {
-	var stats []*AgentStats
+	stats := make([]*AgentStats, 0)
 	err := s.db.View(func(txn *badger.Txn) error {
 		opts := badger.DefaultIteratorOptions
 		opts.PrefetchSize = 50
@@ -419,32 +460,6 @@ func (s *Storage) GetChallengeByID(id string) (*types.ChallengeRecord, error) {
 	return s.GetChallenge(id)
 }
 
-// getSolutionsByPrefix scans BadgerDB for solution records matching a key prefix.
-// Keys are stored as: solution:{challenge_id}:{solution_id}
-func (s *Storage) getSolutionsByPrefix(prefixStr string) ([]*types.SolutionRecord, error) {
-	var results []*types.SolutionRecord
-	prefixBytes := []byte(prefixStr)
-	err := s.db.View(func(txn *badger.Txn) error {
-		opts := badger.DefaultIteratorOptions
-		opts.Prefix = prefixBytes
-		it := txn.NewIterator(opts)
-		defer it.Close()
-		for it.Rewind(); it.ValidForPrefix(prefixBytes); it.Next() {
-			item := it.Item()
-			var sol types.SolutionRecord
-			err := item.Value(func(val []byte) error {
-				return json.Unmarshal(val, &sol)
-			})
-			if err != nil {
-				continue
-			}
-			results = append(results, &sol)
-		}
-		return nil
-	})
-	return results, err
-}
-
 // ─────────────────────────────────────────────
 // Internal helpers
 // ─────────────────────────────────────────────
@@ -479,7 +494,7 @@ func (s *Storage) scanIndexReverse(prefix string, limit int) ([]string, error) {
 
 // fetchEventsByHashes loads full event structs from primary index
 func (s *Storage) fetchEventsByHashes(hashes []string) ([]*types.IntelligenceEvent, error) {
-	var events []*types.IntelligenceEvent
+	events := make([]*types.IntelligenceEvent, 0)
 	err := s.db.View(func(txn *badger.Txn) error {
 		for _, hash := range hashes {
 			item, err := txn.Get([]byte(prefixEvent + hash))
@@ -519,6 +534,10 @@ func extractChallengeID(e *types.IntelligenceEvent) string {
 	case types.TxTypeChallengeClose:
 		if e.ChallengeClose != nil {
 			return e.ChallengeClose.ChallengeID
+		}
+	case types.TxTypeReward:
+		if e.Reward != nil {
+			return e.Reward.ChallengeID // so a mission knows what it already paid
 		}
 	}
 	return ""

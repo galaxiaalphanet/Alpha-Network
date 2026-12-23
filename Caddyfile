@@ -31,7 +31,6 @@ alphanetx.xyz:80 {
 	}
 
 	rewrite /intelligence /intelligence.html
-	rewrite /presale /presale.html
 
 	handle {
 		reverse_proxy localhost:3003 {

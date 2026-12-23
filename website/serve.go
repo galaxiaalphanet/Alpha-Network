@@ -59,8 +59,6 @@ func main() {
 			r.URL.Path = "/manifesto.html"
 		case "/intelligence":
 			r.URL.Path = "/intelligence.html"
-		case "/presale":
-			r.URL.Path = "/presale.html"
 		case "/explorer":
 			http.ServeFile(w, r, filepath.Join(serveDir, "explorer", "index.html"))
 			return

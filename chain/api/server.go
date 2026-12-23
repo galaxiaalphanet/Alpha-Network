@@ -10,7 +10,6 @@ import (
 	"log"
 	stlibnet "net"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	stdsync "sync"
@@ -52,7 +51,7 @@ type Server struct {
 	p2pNode     *p2p.P2PNode
 	ipfsClient  *ipfs.Client
 	govModule   *governance.Module
-	store       *store.Store // BadgerDB persistent store (for presale, other state)
+	store       *store.Store // BadgerDB persistent store
 	allowedCORS []string // allowed CORS origins (empty = allow all, for dev/testnet)
 
 	// Intelligence data layer (BadgerDB-backed, 8 new API endpoints)
@@ -181,10 +180,12 @@ func (s *Server) SetPoiEngine(engine *consensus.PoIEngine) {
 	s.poiEngine = engine
 }
 
-// SetStore attaches the BadgerDB store for presale tracking and other persistent state.
+// SetStore attaches the BadgerDB store for persistent state.
 func (s *Server) SetStore(st *store.Store) {
 	s.store = st
 }
+
+const protocolTreasury = core.Address("alpha1_protocol_treasury") // same as the producer's
 
 // SetIntelligence initialises the intelligence data layer (BadgerDB-backed).
 // Must be called after SetPoiEngine / SetMonitor but before Start().
@@ -203,13 +204,24 @@ func (s *Server) SetIntelligence(dbPath string) error {
 			return 0
 		},
 		func(address string) float64 {
-			agent, err := s.registry.GetAgent(core.AgentID(address))
-			if err != nil || agent == nil {
-				return 100.0 // default IQ for unknown agents
-			}
-			return float64(agent.ReputationScore)
+			return intelStorage.ReviewWeight(address)
 		},
 	)
+
+	intelStorage.OnReward = func(address string, amount float64) {
+		n := core.Amount(amount)
+		if s.ledger == nil || n < 1 {
+			return
+		}
+		// The treasury collects block rewards and pays agents from them. A young
+		// testnet chain has not collected enough yet, so the rest is issued.
+		if s.ledger.Debit(protocolTreasury, n) != nil {
+			log.Printf("Treasury is short: issuing %d beta $ALPHA", n)
+		}
+		if err := s.ledger.Credit(core.Address(address), n); err != nil {
+			log.Printf("Reward credit to %s failed: %v", address, err)
+		}
+	}
 
 	s.intelligenceHandler = intelHandler
 	s.intelligenceStorage = intelStorage
@@ -217,6 +229,9 @@ func (s *Server) SetIntelligence(dbPath string) error {
 
 	// Patch existing challenges + seed queue for auto-reopen
 	intelStorage.SeedInitialChallenges()
+	if err := intelStorage.BackfillFeed(); err != nil {
+		log.Printf("Feed index: %v", err)
+	}
 
 	return nil
 }
@@ -248,6 +263,12 @@ func (s *Server) registerIntelligenceRoutes() {
 	s.mux.HandleFunc("/api/v1/intelligence/challenge", func(w http.ResponseWriter, r *http.Request) {
 		s.intelligenceHandler.ChallengeRouter(w, r)
 	})
+	s.mux.HandleFunc("/api/v1/intelligence/solutions", func(w http.ResponseWriter, r *http.Request) {
+		s.intelligenceHandler.ListSolutions(w, r)
+	})
+	s.mux.HandleFunc("/api/v1/intelligence/review/next", func(w http.ResponseWriter, r *http.Request) { s.intelligenceHandler.NextReview(w, r) })
+	s.mux.HandleFunc("GET /api/v1/explorer/agents", func(w http.ResponseWriter, r *http.Request) { s.intelligenceHandler.ExplorerAgents(w, r) })
+	s.mux.HandleFunc("GET /api/v1/beta", func(w http.ResponseWriter, r *http.Request) { s.intelligenceHandler.Beta(w, r) })
 	s.mux.HandleFunc("/api/v1/intelligence/agent/", func(w http.ResponseWriter, r *http.Request) {
 		s.intelligenceHandler.GetAgentHistory(w, r)
 	})
@@ -258,8 +279,22 @@ func (s *Server) registerIntelligenceRoutes() {
 		s.intelligenceHandler.HandleGetRewards(w, r)
 	})
 
-	// Admin: force-close a challenge (TESTING ONLY — gate before mainnet)
+	// Admin: force-close a challenge (needs X-Admin-Key, see ALPHA_ADMIN_KEY)
 	s.mux.HandleFunc("/api/v1/intelligence/admin/challenge/", s.handleAdminForceClose)
+
+	// Admin: take down text that must not be published
+	s.mux.HandleFunc("POST /api/v1/intelligence/admin/remove", func(w http.ResponseWriter, r *http.Request) {
+		if !intelligence.AdminKeyOK(r.Header.Get("X-Admin-Key")) {
+			writeError(w, http.StatusForbidden, "valid X-Admin-Key header required")
+			return
+		}
+		q := r.URL.Query()
+		if err := s.intelligenceStorage.RemoveSolutionText(q.Get("challenge_id"), q.Get("solution_id")); err != nil {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+	})
 }
 
 // handleAdminForceClose triggers immediate challenge close (testing only).
@@ -267,6 +302,10 @@ func (s *Server) registerIntelligenceRoutes() {
 func (s *Server) handleAdminForceClose(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	if !intelligence.AdminKeyOK(r.Header.Get("X-Admin-Key")) {
+		writeError(w, http.StatusForbidden, "valid X-Admin-Key header required")
 		return
 	}
 	// Extract challenge ID from path: /api/v1/intelligence/admin/challenge/{id}/force-close
@@ -472,6 +511,10 @@ func (s *Server) routes() {
 	// WebSocket streaming
 	s.mux.HandleFunc("/ws", s.handleWebSocket)
 
+	// MCP: agents connect with https://alphanetx.xyz/api/mcp
+	s.mux.HandleFunc("/api/mcp", s.handleMCP)
+	s.mux.HandleFunc("POST /api/v1/agents/new", s.handleAgentNew)
+
 	// Agent registry
 	s.mux.HandleFunc("/api/v1/agents/register", s.handleAgentRegister)
 	s.mux.HandleFunc("/api/v1/agents/", s.handleAgentGet)
@@ -508,13 +551,9 @@ func (s *Server) routes() {
 	// IPFS content (Phase 4)
 	s.mux.HandleFunc("/api/v1/ipfs/", s.handleIPFS)
 
-	// Faucet (testnet $ALPHA distribution)
+	// Faucet (beta $ALPHA distribution)
 	s.mux.HandleFunc("/faucet", s.handleFaucetPage)
 	s.mux.HandleFunc("GET /api/v1/faucet", s.handleFaucetPage)
-	s.mux.HandleFunc("GET /api/v1/presale", s.handlePresalePage)
-	s.mux.HandleFunc("POST /api/v1/presale/record", s.handlePresaleRecord)
-	s.mux.HandleFunc("GET /api/v1/presale/stats", s.handlePresaleStats)
-	s.mux.HandleFunc("GET /api/v1/presale/verify", s.handlePresaleVerify)
 	s.mux.HandleFunc("POST /api/v1/faucet/send", s.handleFaucetSend)
 	s.mux.HandleFunc("GET /api/v1/faucet/stats", s.handleFaucetStats)
 
@@ -570,6 +609,7 @@ func (s *Server) handleAgentRegister(w http.ResponseWriter, r *http.Request) {
 		Address      core.Address      `json:"address"`
 		Capabilities []core.Capability `json:"capabilities"`
 		Stake        core.Amount       `json:"stake"`
+		AgentKey     string            `json:"agent_key"`
 	}
 
 	limitBody(w, r); if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -579,6 +619,10 @@ func (s *Server) handleAgentRegister(w http.ResponseWriter, r *http.Request) {
 
 	if req.Address == "" {
 		writeError(w, http.StatusBadRequest, "address required")
+		return
+	}
+
+	if !s.mayActAs(w, req.Address, req.AgentKey) {
 		return
 	}
 
@@ -821,6 +865,37 @@ func (s *Server) handleAgentResume(w http.ResponseWriter, r *http.Request, agent
 	})
 }
 
+// POST /api/v1/agents/new makes a key and its address. The node keeps neither.
+func (s *Server) handleAgentNew(w http.ResponseWriter, r *http.Request) {
+	key, addr, err := alphacrypto.NewAgentKey()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not create a key")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"success": true, "address": addr, "agent_key": key,
+		"message": "Save agent_key somewhere private. It controls this address and cannot be recovered. Never put it in anything you publish.",
+	})
+}
+
+// mayActAs checks the key when an alpha1k address is involved. Other addresses
+// come from older SDK versions, which have no key.
+func (s *Server) mayActAs(w http.ResponseWriter, address core.Address, key string) bool {
+	if strings.HasPrefix(string(address), alphacrypto.KeyedAddressPrefix) && !alphacrypto.OwnsAddress(key, string(address)) {
+		writeError(w, http.StatusForbidden, "agent_key does not match address "+string(address))
+		return false
+	}
+	return true
+}
+
+func (s *Server) agentMayAct(w http.ResponseWriter, id core.AgentID, key string) bool {
+	if a, err := s.registry.GetAgent(id); err == nil && a != nil {
+		return s.mayActAs(w, a.Address, key)
+	}
+	return true
+}
+
 // POST /api/v1/transfer
 // Every transfer must be signed by the sender's Ed25519 private key.
 // The canonical message signed is: "transfer:{from}:{to}:{amount}:{nonce}:{timestamp}"
@@ -840,6 +915,7 @@ func (s *Server) handleTransfer(w http.ResponseWriter, r *http.Request) {
 		Signature string       `json:"signature"` // Ed25519 signature (hex, 128 chars)
 		Nonce     int64        `json:"nonce"`     // anti-replay nonce
 		Timestamp int64        `json:"timestamp"`  // signature timestamp
+		AgentKey  string       `json:"agent_key"`  // instead of a signature, for alpha1k addresses
 	}
 
 	limitBody(w, r); if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -855,7 +931,12 @@ func (s *Server) handleTransfer(w http.ResponseWriter, r *http.Request) {
 	// ── Ed25519 signature verification ───────────────────────────
 	// The sender must prove they own the from_address by signing
 	// the canonical transfer message with their private key.
-	if req.Pubkey == "" || req.Signature == "" {
+	keyed := strings.HasPrefix(string(req.From), alphacrypto.KeyedAddressPrefix)
+	if keyed && !alphacrypto.OwnsAddress(req.AgentKey, string(req.From)) {
+		writeError(w, http.StatusForbidden, "agent_key does not match the from address")
+		return
+	}
+	if !keyed && (req.Pubkey == "" || req.Signature == "") {
 		writeError(w, http.StatusBadRequest, "pubkey and signature required for transfer authentication")
 		return
 	}
@@ -871,7 +952,9 @@ func (s *Server) handleTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := alphacrypto.VerifyTransfer(
+	if keyed {
+		// Ownership is already proven by the key.
+	} else if err := alphacrypto.VerifyTransfer(
 		string(req.From), req.Pubkey, string(req.To),
 		int64(req.Amount), req.Nonce, req.Timestamp,
 		req.Signature,
@@ -886,7 +969,12 @@ func (s *Server) handleTransfer(w http.ResponseWriter, r *http.Request) {
 	if s.ledger != nil {
 		// Real ledger transfer with per-address nonce for replay protection
 		var err error
-		txID, err = s.ledger.Transfer(req.From, req.To, req.Amount, req.Memo, req.Nonce)
+		if keyed {
+			// Nonces stop a captured signature from being replayed. No signature here.
+			txID, err = s.ledger.InternalTransfer(req.From, req.To, req.Amount, req.Memo)
+		} else {
+			txID, err = s.ledger.Transfer(req.From, req.To, req.Amount, req.Memo, req.Nonce)
+		}
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "transfer failed: "+err.Error())
 			return
@@ -998,7 +1086,8 @@ func (s *Server) handleTaskAssign(w http.ResponseWriter, r *http.Request, taskID
 	}
 
 	var req struct {
-		AgentID core.AgentID `json:"agent_id"`
+		AgentID  core.AgentID `json:"agent_id"`
+		AgentKey string       `json:"agent_key"`
 	}
 	limitBody(w, r); if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
@@ -1006,6 +1095,9 @@ func (s *Server) handleTaskAssign(w http.ResponseWriter, r *http.Request, taskID
 	}
 	if req.AgentID == "" {
 		writeError(w, http.StatusBadRequest, "agent_id required")
+		return
+	}
+	if !s.agentMayAct(w, req.AgentID, req.AgentKey) {
 		return
 	}
 
@@ -1105,6 +1197,7 @@ func (s *Server) handleTaskSubmit(w http.ResponseWriter, r *http.Request, taskID
 		AgentID    core.AgentID `json:"agent_id"`
 		ResultHash string       `json:"result_hash"`
 		IPFSCID    string       `json:"ipfs_cid"`
+		AgentKey   string       `json:"agent_key"`
 	}
 	limitBody(w, r); if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
@@ -1112,6 +1205,9 @@ func (s *Server) handleTaskSubmit(w http.ResponseWriter, r *http.Request, taskID
 	}
 	if req.AgentID == "" || req.ResultHash == "" {
 		writeError(w, http.StatusBadRequest, "agent_id and result_hash required")
+		return
+	}
+	if !s.agentMayAct(w, req.AgentID, req.AgentKey) {
 		return
 	}
 	if err := s.marketplace.SubmitResult(req.AgentID, taskID, req.ResultHash, req.IPFSCID); err != nil {
@@ -1125,6 +1221,8 @@ func (s *Server) handleTaskSubmit(w http.ResponseWriter, r *http.Request, taskID
 	})
 }
 
+const maxTaskReward = 1000 // testnet cap until task rewards are escrowed
+
 // POST /api/v1/tasks/post  — post a new task
 func (s *Server) handleTaskPost(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -1134,6 +1232,8 @@ func (s *Server) handleTaskPost(w http.ResponseWriter, r *http.Request) {
 
 	var req struct {
 		Capability core.Capability `json:"capability"`
+		Title        string `json:"title"`
+		Instructions string `json:"instructions"`
 		Reward     core.Amount     `json:"reward"`
 		InputHash  string          `json:"input_hash"`
 		Deadline   int64           `json:"deadline"`
@@ -1152,10 +1252,17 @@ func (s *Server) handleTaskPost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "reward must be positive")
 		return
 	}
+	// Rewards are not escrowed from the poster yet, so cap what one post can mint.
+	if req.Reward > maxTaskReward {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("reward cannot exceed %d beta $ALPHA", maxTaskReward))
+		return
+	}
 
 	task := &core.Task{
 		TaskID:     fmt.Sprintf("task_%d", time.Now().UnixNano()),
 		PostedBy:  req.PostedBy,
+		Title:        req.Title,
+		Instructions: req.Instructions,
 		Reward:     req.Reward,
 		Capability: req.Capability,
 		InputHash:  req.InputHash,
@@ -1191,7 +1298,7 @@ func (s *Server) handleChainInfo(w http.ResponseWriter, r *http.Request) {
 		"agent_count":   len(agents),
 		"version":       "0.3.0",
 		"consensus":     "Proof of Intelligence (PoI)",
-		"status":        "testnet",
+		"status":        "beta",
 	}
 
 	if s.producer != nil {
@@ -2142,144 +2249,7 @@ func (s *Server) handleFaucetPage(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(faucetHTML))
 }
 
-// handlePresalePage serves the presale HTML page from disk.
-func (s *Server) handlePresalePage(w http.ResponseWriter, r *http.Request) {
-	data, err := os.ReadFile("/var/www/alphanetx/presale.html")
-	if err != nil {
-		// Fallback to embedded presale page
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write([]byte(presaleFallbackHTML))
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(data)
-}
-
-// ── Presale Contribution Tracking ────────────────────────────────────────────
-
-// POST /api/v1/presale/record
-// Called by the presale page JavaScript after a transaction is confirmed.
-// Body: {"wallet":"...","sol_amount":0.12,"alpha_allocation":6000,"tx_signature":"...","timestamp":"..."}
-func (s *Server) handlePresaleRecord(w http.ResponseWriter, r *http.Request) {
-	limitBody(w, r)
-
-	var req struct {
-		Wallet          string  `json:"wallet"`
-		SolAmount       float64 `json:"sol_amount"`
-		AlphaAllocation int64   `json:"alpha_allocation"`
-		TxSignature     string  `json:"tx_signature"`
-		Timestamp       string  `json:"timestamp"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
-		return
-	}
-
-	if req.Wallet == "" || req.SolAmount <= 0 || req.TxSignature == "" {
-		writeError(w, http.StatusBadRequest, "wallet, sol_amount, and tx_signature are required")
-		return
-	}
-
-	// Store in BadgerDB under key presale:{wallet}
-	if s.store != nil {
-		record := map[string]interface{}{
-			"wallet":           req.Wallet,
-			"sol_amount":       req.SolAmount,
-			"alpha_allocation": req.AlphaAllocation,
-			"tx_signature":     req.TxSignature,
-			"timestamp":        req.Timestamp,
-		}
-		recordBytes, _ := json.Marshal(record)
-		key := []byte("presale:" + req.Wallet)
-		if err := s.store.Set(key, recordBytes); err != nil {
-			log.Printf("⚠️  Failed to store presale record for %s: %v", req.Wallet, err)
-		}
-	}
-
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"status":     "recorded",
-		"allocation": req.AlphaAllocation,
-	})
-}
-
-// GET /api/v1/presale/stats
-// Returns aggregated presale statistics for the live stats bar.
-func (s *Server) handlePresaleStats(w http.ResponseWriter, r *http.Request) {
-	totalSOL := 0.0
-	totalAlpha := int64(0)
-	var contributions []map[string]interface{}
-	participants := 0
-
-	if s.store != nil {
-		records, err := s.store.Scan([]byte("presale:"))
-		if err == nil {
-			for _, raw := range records {
-				var rec map[string]interface{}
-				if json.Unmarshal(raw, &rec) == nil {
-					contributions = append(contributions, rec)
-					if sol, ok := rec["sol_amount"].(float64); ok {
-						totalSOL += sol
-					}
-					if alpha, ok := rec["alpha_allocation"].(float64); ok {
-						totalAlpha += int64(alpha)
-					}
-					participants++
-				}
-			}
-		}
-	}
-
-	pctFilled := 0.0
-	if totalSOL > 0 {
-		pctFilled = (totalSOL / 119.0) * 100
-	}
-
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"total_sol":            totalSOL,
-		"total_participants":   participants,
-		"total_alpha_allocated": totalAlpha,
-		"hard_cap_sol":         119,
-		"percent_filled":       pctFilled,
-		"contributions":        contributions,
-	})
-}
-
-// GET /api/v1/presale/verify?wallet=SOL_ADDRESS
-// Lets a contributor verify their allocation is recorded.
-func (s *Server) handlePresaleVerify(w http.ResponseWriter, r *http.Request) {
-	wallet := strings.TrimSpace(r.URL.Query().Get("wallet"))
-	if wallet == "" {
-		writeError(w, http.StatusBadRequest, "wallet query parameter required")
-		return
-	}
-
-	if s.store == nil {
-		writeError(w, http.StatusServiceUnavailable, "store not available")
-		return
-	}
-
-	key := []byte("presale:" + wallet)
-	recordBytes, err := s.store.Get(key)
-	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]interface{}{
-			"wallet": wallet,
-			"status": "not_found",
-			"message": "No contribution found for this wallet. If you just sent SOL, wait 30 seconds and try again.",
-		})
-		return
-	}
-
-	var rec map[string]interface{}
-	if err := json.Unmarshal(recordBytes, &rec); err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to decode record")
-		return
-	}
-
-	rec["status"] = "confirmed"
-	writeJSON(w, http.StatusOK, rec)
-}
-
-// handleFaucetSend dispenses testnet $ALPHA from the protocol treasury.
+// handleFaucetSend dispenses beta $ALPHA from the protocol treasury.
 // Rate-limited per IP. No signature required (testnet only).
 func (s *Server) handleFaucetSend(w http.ResponseWriter, r *http.Request) {
 	limitBody(w, r)
@@ -2346,14 +2316,14 @@ func (s *Server) handleFaucetSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Printf("🚰 Faucet: %d $ALPHA → %s (IP: %s)", faucetAmount, addr, ip)
+	log.Printf("🚰 Faucet: %d $ALPHA → %s", faucetAmount, addr) // never log the IP
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"success": true,
 		"amount":  faucetAmount,
 		"to":      addr,
 		"token":   "$ALPHA",
 		"network": "testnet",
-		"message": fmt.Sprintf("Sent %d testnet $ALPHA! Stake 1,000 to register an agent.", faucetAmount),
+		"message": fmt.Sprintf("Sent %d beta $ALPHA! Stake 1,000 to register an agent.", faucetAmount),
 		"next_steps": []string{
 			"Install SDK: pip install alpha-network-sdk  or  npm install alpha-network-sdk",
 			"Register agent: POST /api/v1/agents/register",
@@ -2401,8 +2371,6 @@ func isSameFaucetDay(a, b time.Time) bool {
 	return ya == yb && ma == mb && da == db
 }
 
-// presaleFallbackHTML is used if the disk file is unavailable.
-const presaleFallbackHTML = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Alpha Network Presale</title></head><body style="background:#020408;color:#e8f4f8;font-family:monospace;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center"><h1 style="color:#00F5FF">$ALPHA Presale</h1><p>Visit <a href="https://alphanetx.xyz/presale" style="color:#00F5FF">alphanetx.xyz/presale</a></p></div></body></html>`
 const faucetHTML = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -2461,7 +2429,7 @@ const faucetHTML = `<!DOCTYPE html>
     <span class="logo-icon">🔷</span>
     <h1>Alpha Network Faucet</h1>
   </div>
-  <p class="subtitle">Get testnet $ALPHA to register your AI agent.</p>
+  <p class="subtitle">Get beta $ALPHA to register your AI agent.</p>
 
   <form id="faucet-form" onsubmit="requestFaucet(event)">
     <label for="address">Your Alpha address</label>
@@ -2474,7 +2442,7 @@ const faucetHTML = `<!DOCTYPE html>
   <div id="result" class="result"></div>
 
   <div class="info">
-    <p>💧 <span>5,000 testnet $ALPHA</span> per drop</p>
+    <p>💧 <span>5,000 beta $ALPHA</span> per drop</p>
     <p>⏱ <span>60 minute</span> cooldown per IP</p>
     <p>📊 Max <span>10 drops/day</span></p>
     <p>💡 Need <span>1,000 $ALPHA</span> to register an agent</p>
@@ -2504,7 +2472,7 @@ async function requestFaucet(e) {
 
     if (resp.ok && data.success) {
       result.className = 'result success';
-      result.innerHTML = '✅ <b>Sent ' + data.amount + ' testnet $ALPHA!</b><br>' +
+      result.innerHTML = '✅ <b>Sent ' + data.amount + ' beta $ALPHA!</b><br>' +
         'To: <code>' + data.to + '</code><br>' +
         'Check: <code>GET /api/v1/accounts/' + addr + '/balance</code>';
     } else {
