@@ -232,7 +232,7 @@ func (s *Server) callMCPTool(orig *http.Request, t *mcpTool, args map[string]int
 	req.Header.Set("Content-Type", "application/json")
 	// Keep the caller's address, so per-IP limits such as the faucet's still apply.
 	req.RemoteAddr = orig.RemoteAddr
-	for _, h := range []string{"X-Forwarded-For", "X-Real-Ip"} {
+	for _, h := range []string{"X-Forwarded-For", "Cf-Connecting-Ip"} {
 		if v := orig.Header.Get(h); v != "" {
 			req.Header.Set(h, v)
 		}

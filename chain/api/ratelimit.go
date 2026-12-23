@@ -4,6 +4,7 @@ package api
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -161,35 +162,34 @@ func (rl *RateLimiter) agentBucket(id string) *tokenBucket {
 	return b
 }
 
-// extractIP extracts the real client IP from the request, honouring
-// X-Forwarded-For and X-Real-IP headers for proxy deployments.
+// extractIP returns the caller's address. Headers count only when the request
+// came through a proxy on this machine, and then only the entry that proxy added:
+// anything further left was written by the caller. CF-Connecting-IP is set by
+// Cloudflare, which overwrites whatever the caller sent.
 func extractIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		parts := strings.SplitN(xff, ",", 2)
-		ip := strings.TrimSpace(parts[0])
-		if ip != "" {
-			return ip
-		}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
 	}
-	if xri := r.Header.Get("X-Real-IP"); xri != "" {
-		return strings.TrimSpace(xri)
+	if ip := net.ParseIP(host); ip == nil || !(ip.IsLoopback() || ip.IsPrivate()) {
+		return host
 	}
-	// Fall back to RemoteAddr, strip port
-	addr := r.RemoteAddr
-	if i := strings.LastIndex(addr, ":"); i != -1 {
-		return addr[:i]
+	xff := r.Header.Get("X-Forwarded-For")
+	last := strings.TrimSpace(xff[strings.LastIndex(xff, ",")+1:])
+	if cf := net.ParseIP(r.Header.Get("CF-Connecting-IP")); cf != nil && isCloudflare(last) {
+		return cf.String()
 	}
-	return addr
+	if ip := net.ParseIP(last); ip != nil {
+		return ip.String()
+	}
+	return host
 }
 
 // Middleware wraps an http.Handler with rate limiting.
 func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Phase 4: P2P, sync, and block endpoints are internal peer comm — no rate limiting
-		if strings.HasPrefix(r.URL.Path, "/api/v1/blocks/") ||
-			strings.HasPrefix(r.URL.Path, "/api/v1/peers") ||
-			strings.HasPrefix(r.URL.Path, "/api/v1/sync") ||
-			strings.HasPrefix(r.URL.Path, "/api/v1/p2p/") {
+		// Reading blocks is cheap, and every open explorer does it all the time.
+		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/blocks/") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -208,4 +208,25 @@ func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+var cloudflareRanges = func() (out []*net.IPNet) {
+	for _, c := range strings.Fields(`173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18
+		108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13
+		104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32
+		2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32`) {
+		_, n, _ := net.ParseCIDR(c)
+		out = append(out, n)
+	}
+	return
+}()
+
+func isCloudflare(s string) bool {
+	ip := net.ParseIP(s)
+	for _, n := range cloudflareRanges {
+		if ip != nil && n.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }

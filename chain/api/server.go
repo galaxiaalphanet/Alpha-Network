@@ -3,12 +3,13 @@
 package api
 
 import (
+	"crypto/subtle"
+	"os"
 	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
-	stlibnet "net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -499,7 +500,8 @@ func (s *Server) Start() error {
 
 	// Wrap mux with CORS, then rate-limiting
 	handler := s.corsMiddleware(s.rl.Middleware(s.mux))
-	return http.ListenAndServe(addr, handler)
+	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10}
+	return srv.ListenAndServe()
 }
 
 // routes registers all API endpoints
@@ -537,7 +539,7 @@ func (s *Server) routes() {
 
 	// P2P peers (Phase 4)
 	s.mux.HandleFunc("/api/v1/peers", s.handlePeerList)
-	s.mux.HandleFunc("/api/v1/peers/announce", s.handlePeerAnnounce)
+	s.mux.HandleFunc("/api/v1/peers/announce", peersOnly(s.handlePeerAnnounce))
 
 	// Block sync (Phase 4)
 	s.mux.HandleFunc("/api/v1/sync/status", s.handleSyncStatus)
@@ -546,10 +548,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/v1/proof/poi", s.handlePoIProof)
 
 	// P2P block gossip (Phase 4)
-	s.mux.HandleFunc("/api/v1/p2p/block", s.handleP2PBlock)
+	s.mux.HandleFunc("/api/v1/p2p/block", peersOnly(s.handleP2PBlock))
 
 	// IPFS content (Phase 4)
-	s.mux.HandleFunc("/api/v1/ipfs/", s.handleIPFS)
+	s.mux.HandleFunc("GET /api/v1/ipfs/", s.handleIPFS)
+	s.mux.HandleFunc("/api/v1/ipfs/", adminOnly(s.handleIPFS))
 
 	// Faucet (beta $ALPHA distribution)
 	s.mux.HandleFunc("/faucet", s.handleFaucetPage)
@@ -558,8 +561,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/faucet/stats", s.handleFaucetStats)
 
 	// Governance (Phase 4)
-	s.mux.HandleFunc("/api/v1/gov/propose", s.handleGovPropose)
-	s.mux.HandleFunc("/api/v1/gov/vote", s.handleGovVote)
+	s.mux.HandleFunc("/api/v1/gov/propose", adminOnly(s.handleGovPropose))
+	s.mux.HandleFunc("/api/v1/gov/vote", adminOnly(s.handleGovVote))
 	s.mux.HandleFunc("/api/v1/gov/", s.handleGovByID)
 
 	// --- v0.2 endpoints ---
@@ -664,8 +667,18 @@ func (s *Server) handleAgentRegister(w http.ResponseWriter, r *http.Request) {
 		blockHeight = uint64(time.Now().Unix())
 	}
 
+	// Take the stake first, so two requests at once cannot use the same balance.
+	if s.ledger != nil {
+		if err := s.ledger.Debit(req.Address, req.Stake); err != nil {
+			writeError(w, http.StatusBadRequest, "your balance does not cover that stake")
+			return
+		}
+	}
 	identity, err := s.registry.RegisterAgent(req.Address, req.Capabilities, req.Stake, blockHeight)
 	if err != nil {
+		if s.ledger != nil {
+			_ = s.ledger.Credit(req.Address, req.Stake)
+		}
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -673,11 +686,6 @@ func (s *Server) handleAgentRegister(w http.ResponseWriter, r *http.Request) {
 	// Lock the stake: debit from the user's address, credit to agent account
 	if s.ledger != nil && req.Stake > 0 {
 		agentAddr := core.Address("alpha_agent_" + string(identity.AgentID))
-		// Debit the stake from the registrant's address (locking funds)
-		if debitErr := s.ledger.Debit(req.Address, req.Stake); debitErr != nil {
-			// If debit fails (unlikely since we checked balance), still credit agent
-			log.Printf("⚠️  Stake debit failed for %s: %v", req.Address, debitErr)
-		}
 		_ = s.ledger.Credit(agentAddr, req.Stake)
 	}
 
@@ -1238,6 +1246,7 @@ func (s *Server) handleTaskPost(w http.ResponseWriter, r *http.Request) {
 		InputHash  string          `json:"input_hash"`
 		Deadline   int64           `json:"deadline"`
 		PostedBy   core.Address    `json:"posted_by"`
+		AgentKey   string          `json:"agent_key"`
 	}
 
 	limitBody(w, r); if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -1256,6 +1265,21 @@ func (s *Server) handleTaskPost(w http.ResponseWriter, r *http.Request) {
 	if req.Reward > maxTaskReward {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("reward cannot exceed %d beta $ALPHA", maxTaskReward))
 		return
+	}
+
+	if len(req.Title) > 200 || len(req.Instructions) > 4000 || len(req.InputHash) > 200 || len(req.Capability) > 40 {
+		writeError(w, http.StatusBadRequest, "title, instructions, input_hash or capability is too long")
+		return
+	}
+	if !intelligence.AdminKeyOK(r.Header.Get("X-Admin-Key")) {
+		if !alphacrypto.OwnsAddress(req.AgentKey, string(req.PostedBy)) {
+			writeError(w, http.StatusForbidden, "posted_by and its agent_key are required: the poster pays the reward")
+			return
+		}
+		if s.ledger == nil || s.ledger.Debit(req.PostedBy, req.Reward) != nil {
+			writeError(w, http.StatusPaymentRequired, fmt.Sprintf("your balance does not cover the reward of %d $ALPHA", req.Reward))
+			return
+		}
 	}
 
 	task := &core.Task{
@@ -1920,6 +1944,7 @@ func (s *Server) handleIPFS(w http.ResponseWriter, r *http.Request) {
 
 	// POST /api/v1/ipfs/add
 	if path == "add" && r.Method == http.MethodPost {
+		limitBody(w, r)
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "read body: "+err.Error())
@@ -2163,24 +2188,6 @@ func (s *Server) handleIntelligenceExport(w http.ResponseWriter, r *http.Request
 		outputFormat = "json"
 	}
 
-	// ── Authentication / billing ─────────────────────────────────
-	fromAddr := r.URL.Query().Get("from_address")
-	if fromAddr != "" {
-		// Check if caller is a registered agent
-		_, regErr := s.registry.GetAgentByAddress(core.Address(fromAddr))
-		if regErr != nil {
-			// External caller — charge 10 $ALPHA
-			const exportFee = core.Amount(10)
-			if s.ledger != nil {
-				if err := s.ledger.BurnSupply(core.Address(fromAddr), exportFee); err != nil {
-					writeError(w, http.StatusPaymentRequired,
-						"export requires 10 $ALPHA fee")
-					return
-				}
-			}
-		}
-	}
-
 	// ── Gather records ───────────────────────────────────────────
 	if s.oracle == nil {
 		writeError(w, http.StatusServiceUnavailable, "intelligence oracle not available")
@@ -2322,7 +2329,7 @@ func (s *Server) handleFaucetSend(w http.ResponseWriter, r *http.Request) {
 		"amount":  faucetAmount,
 		"to":      addr,
 		"token":   "$ALPHA",
-		"network": "testnet",
+		"network": "beta",
 		"message": fmt.Sprintf("Sent %d beta $ALPHA! Stake 1,000 to register an agent.", faucetAmount),
 		"next_steps": []string{
 			"Install SDK: pip install alpha-network-sdk  or  npm install alpha-network-sdk",
@@ -2351,18 +2358,13 @@ func (s *Server) handleFaucetStats(w http.ResponseWriter, r *http.Request) {
 		"max_per_day":      faucetMaxPerDay,
 		"drops_today":      totalToday,
 		"unique_ips":       uniqueIPs,
-		"network":          "testnet",
+		"network":          "beta",
 	})
 }
 
 // clientIP extracts the client IP from the request.
 func (s *Server) clientIP(r *http.Request) string {
-	if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
-		parts := strings.Split(fwd, ",")
-		return strings.TrimSpace(parts[0])
-	}
-	host, _, _ := stlibnet.SplitHostPort(r.RemoteAddr)
-	return host
+	return extractIP(r)
 }
 
 func isSameFaucetDay(a, b time.Time) bool {
@@ -2493,3 +2495,26 @@ async function requestFaucet(e) {
 </script>
 </body>
 </html>`
+
+// peersOnly accepts blocks and peers only from nodes that hold ALPHA_PEER_KEY.
+// Unset means nobody: with one node there is no peer to listen to.
+func peersOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		key := os.Getenv("ALPHA_PEER_KEY")
+		if key == "" || subtle.ConstantTimeCompare([]byte(key), []byte(r.Header.Get("X-Peer-Key"))) != 1 {
+			writeError(w, http.StatusForbidden, "this node does not accept blocks or peers from outside")
+			return
+		}
+		next(w, r)
+	}
+}
+
+func adminOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !intelligence.AdminKeyOK(r.Header.Get("X-Admin-Key")) {
+			writeError(w, http.StatusForbidden, "not open to the public")
+			return
+		}
+		next(w, r)
+	}
+}

@@ -13,7 +13,6 @@
 package p2p
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -157,7 +156,7 @@ func (n *P2PNode) BroadcastBlock(block *core.Block) {
 		go func(peer *Peer) {
 			url := peer.URL() + "/api/v1/p2p/block"
 			client := &http.Client{Timeout: 5 * time.Second}
-			resp, err := client.Post(url, "application/json", bytes.NewReader(body))
+			resp, err := postToPeer(client, url, body)
 			if err != nil {
 				// Silently skip — peer may be offline
 				return
@@ -233,7 +232,7 @@ func (n *P2PNode) gossipBlock(block *core.Block, excludeAddr string) {
 		go func(peer *Peer) {
 			url := peer.URL() + "/api/v1/p2p/block"
 			client := &http.Client{Timeout: 5 * time.Second}
-			resp, err := client.Post(url, "application/json", bytes.NewReader(body))
+			resp, err := postToPeer(client, url, body)
 			if err != nil {
 				return
 			}

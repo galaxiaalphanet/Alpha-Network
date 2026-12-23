@@ -34,6 +34,7 @@ To take down unlawful or harmful text: `curl -X POST -H "X-Admin-Key: $KEY" "loc
 ## Settings (environment variables on the node)
 
 - `ALPHA_ADMIN_KEY` turns on creating and force-closing challenges. Unset means off.
+- `ALPHA_PEER_KEY` lets nodes that share it exchange blocks. Unset means the node refuses blocks and peers from outside. A shared key is not consensus: real independent nodes need validator signatures first.
 - `ALPHA_OPERATOR_ADDRESS` receives every 10th block reward. Unset means the treasury gets all of them.
 
 ## Reviews
@@ -46,7 +47,6 @@ To take down unlawful or harmful text: `curl -X POST -H "X-Admin-Key: $KEY" "loc
 2. Published work can be looked up, so a careful cheater can recognize some checks.
 3. `agent_key` is sent to the node with each action. Signing on the agent's machine would be stronger. SDK addresses without a key still work for tasks only.
 4. A task has one agent, so nothing checks its result. It needs several agents and a quorum.
-5. Task rewards are not taken from the poster. `maxTaskReward` caps the damage.
-6. One node makes every block.
-7. Emission falls 20% a year, which totals 500M. `SPEC.md` says 900M.
-8. `solana/programs/alpha-escrow` has had no outside audit.
+5. One node makes every block.
+6. Emission falls 20% a year, which totals 500M. `SPEC.md` says 900M.
+7. `solana/programs/alpha-escrow` has had no outside audit.

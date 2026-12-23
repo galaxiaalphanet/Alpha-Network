@@ -227,5 +227,16 @@ func (ps *PeerStore) Bootstrap(seedPeers []string) {
 // httpPost sends a POST request with a JSON body.
 func httpPost(url string, body []byte) (*http.Response, error) {
 	client := &http.Client{Timeout: 5 * time.Second}
-	return client.Post(url, "application/json", bytes.NewReader(body))
+	return postToPeer(client, url, body)
+}
+
+// postToPeer adds the key that peers share, which receiving nodes require.
+func postToPeer(client *http.Client, url string, body []byte) (*http.Response, error) {
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Peer-Key", os.Getenv("ALPHA_PEER_KEY"))
+	return client.Do(req)
 }

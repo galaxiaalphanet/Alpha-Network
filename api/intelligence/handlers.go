@@ -397,6 +397,7 @@ func (h *Handler) SubmitVote(w http.ResponseWriter, r *http.Request) {
 // Human labels an AI output for model training
 // ─────────────────────────────────────────────
 type SubmitLabelRequest struct {
+	AgentKey string `json:"agent_key"`
 	AgentAddress string `json:"agent_address"`
 	OutputID     string `json:"output_id"`
 	Label        string `json:"label"`        // "correct" | "incorrect" | "needs_improvement"
@@ -410,12 +411,17 @@ func (h *Handler) SubmitLabel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req SubmitLabelRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		jsonError(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
 	if req.AgentAddress == "" || req.OutputID == "" || req.Label == "" {
 		jsonError(w, "agent_address, output_id, and label are required", http.StatusBadRequest)
+		return
+	}
+	if !crypto.OwnsAddress(req.AgentKey, req.AgentAddress) {
+		jsonError(w, "agent_key does not match agent_address", http.StatusForbidden)
 		return
 	}
 	validLabels := map[string]bool{"correct": true, "incorrect": true, "needs_improvement": true}
@@ -460,6 +466,7 @@ func (h *Handler) SubmitLabel(w http.ResponseWriter, r *http.Request) {
 // Feedback on Alpha Model Playground output
 // ─────────────────────────────────────────────
 type SubmitFeedbackRequest struct {
+	AgentKey string `json:"agent_key"`
 	AgentAddress string `json:"agent_address"`
 	SessionID    string `json:"session_id"`
 	Query        string `json:"query"`
@@ -476,12 +483,17 @@ func (h *Handler) SubmitFeedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req SubmitFeedbackRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		jsonError(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
 	if req.AgentAddress == "" || req.SessionID == "" {
 		jsonError(w, "agent_address and session_id are required", http.StatusBadRequest)
+		return
+	}
+	if !crypto.OwnsAddress(req.AgentKey, req.AgentAddress) {
+		jsonError(w, "agent_key does not match agent_address", http.StatusForbidden)
 		return
 	}
 	if req.Rating < 1 || req.Rating > 5 {
