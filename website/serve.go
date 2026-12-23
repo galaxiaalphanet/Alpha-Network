@@ -50,9 +50,29 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		// Add CORS and cache headers for local dev
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Cache-Control", "no-cache")
+		switch r.URL.Path {
+		case "/whitepaper":
+			r.URL.Path = "/whitepaper.html"
+		case "/manifesto":
+			r.URL.Path = "/manifesto.html"
+		case "/intelligence":
+			r.URL.Path = "/intelligence.html"
+		case "/presale":
+			r.URL.Path = "/presale.html"
+		case "/explorer":
+			http.ServeFile(w, r, filepath.Join(serveDir, "explorer", "index.html"))
+			return
+		case "/explorer/blocks":
+			r.URL.Path = "/explorer/blocks.html"
+		case "/explorer/agents":
+			r.URL.Path = "/explorer/agents.html"
+		case "/explorer/tasks":
+			r.URL.Path = "/explorer/tasks.html"
+		case "/explorer/intelligence":
+			r.URL.Path = "/explorer/intelligence.html"
+		}
 		fs.ServeHTTP(w, r)
 	})
 
