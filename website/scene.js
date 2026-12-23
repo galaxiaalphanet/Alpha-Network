@@ -155,7 +155,7 @@ window.startScene = function (canvas) {
 
   function frame(ms) {
     raf = 0; if (stopped) return; size(); if (!W) return;
-    var now = ms / 1000, dt = Math.min(.033, last ? now - last : .016), calm = still.matches; last = now; if (!calm) clock += dt;
+    var now = ms / 1000, dt = Math.min(.033, last ? Math.max(0, now - last) : .016), calm = still.matches; last = now; if (!calm) clock += dt;
     for (var i = 0; i < N; i++) {
       if (due[i] && now >= due[i]) { tR[i] = nR[i]; tT[i] = nT[i]; due[i] = 0; }
       vR[i] += ((tR[i] - R[i]) * 46 - vR[i] * 8.5) * dt; R[i] += vR[i] * dt; vT[i] += ((tT[i] - T[i]) * 34 - vT[i] * 7.5) * dt; T[i] += vT[i] * dt;

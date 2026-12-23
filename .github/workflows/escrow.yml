@@ -27,7 +27,7 @@ jobs:
           OP=$(tr -d '[:space:]' < OPERATOR)
           [ "$OP" = none ] && OP=Sysvar1nstructions1111111111111111111111111
           export ALPHA_OPERATOR=$OP
-          cargo-build-sbf
+          cargo-build-sbf --tools-version v1.53
           SBF_OUT_DIR=$PWD/target/deploy cargo test
       - name: Publish the test network build
         run: |

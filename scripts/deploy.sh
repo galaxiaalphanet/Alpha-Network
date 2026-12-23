@@ -39,7 +39,7 @@ main() {
     echo "3. Building the node"
     # One compile job at a time and a memory cap, so the build cannot starve the chain.
     docker run --rm --memory 1500m -v "$REPO":/src:ro -v alpha-gocache:/root/.cache -v alpha-gomod:/go/pkg/mod -v "$BACKUP":/out \
-      -w /src golang:1.25-bookworm env CGO_ENABLED=0 GOFLAGS=-buildvcs=false go build -p 1 -trimpath -ldflags="-s -w" -o /out/alphanode.new .
+      -w /src golang:1.26-bookworm env CGO_ENABLED=0 GOFLAGS=-buildvcs=false go build -p 1 -trimpath -ldflags="-s -w" -o /out/alphanode.new .
 
     echo "4. Trying it on a throwaway chain"
     local tmp; tmp=$(mktemp -d)

@@ -4,7 +4,7 @@
 # Final image: ~50MB, no build tools, no source code
 
 # ─── Stage 1: Build ───────────────────────────────────────────────────────────
-FROM golang:1.25-bookworm AS builder
+FROM golang:1.26-bookworm AS builder
 
 WORKDIR /build
 
