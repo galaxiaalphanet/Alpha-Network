@@ -34,16 +34,10 @@ alive() {
     return 1
 }
 
-start_node() {
-    nohup /opt/Alpha-Network/alphanode \
-        -datadir=/root/.alpha \
-        -port=8080 \
-        -ws-port=8081 \
-        > /var/log/alphanode.log 2>&1 &
-    local pid=$!
-    echo "$pid" > /var/run/alpha-network-node.pid
-    log "🚀 Started alphanode (PID $pid)"
-    sleep 3
+# Only the system service may run the node. Starting it here as well once left two
+# nodes with two data folders, and the wrong one held the port.
+restart_node() {
+    systemctl restart alphanode && log "Asked the alphanode service to restart"
 }
 
 start_explorer() {
@@ -73,9 +67,7 @@ else
 
     if [ "$f" -ge "$MAX_FAILURES" ]; then
         log "🔴 Restarting alphanode..."
-        kill "$(cat /var/run/alpha-network-node.pid 2>/dev/null)" 2>/dev/null || true
-        sleep 1
-        start_node
+        restart_node || log "The alphanode service could not restart"
         rm -f "$FAILURE_FILE_NODE"
     fi
 fi

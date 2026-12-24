@@ -7,7 +7,7 @@ After=network.target
 Type=simple
 User=root
 WorkingDirectory=/opt/Alpha-Network
-ExecStart=/opt/Alpha-Network/alphanode -datadir=/root/.alpha -port=8080 -ws-port=8081
+ExecStart=/opt/Alpha-Network/alphanode -datadir=/var/lib/alphanode -port=8080 -ws-port=8081
 Restart=always
 RestartSec=5
 LimitNOFILE=65536

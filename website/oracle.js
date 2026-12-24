@@ -287,15 +287,15 @@ export class Theatre {
   }
   once() { if (!this.run) { try { this.render(); } catch (e) {} } }
   quality(n) { // each step gives up a little beauty for speed
-    this.level = n; const dpr = devicePixelRatio || 1; this.ratio = Math.min(dpr, n < 1 ? 1.75 : n < 2 ? 1.25 : n < 5 ? 1 : .8); this.w = 0;
+    this.level = n; const dpr = devicePixelRatio || 1; this.ratio = Math.min(dpr, n < 1 ? 1.75 : n < 2 ? 1.25 : 1); this.w = 0;
     if (n >= 2) this.scene.traverse(o => { if (o.material && o.material.clearcoat) { o.material.clearcoat = 0; o.material.needsUpdate = true; } });
     if (n >= 3 && this.key.shadow.mapSize.x > 1024) { this.key.shadow.mapSize.set(1024, 1024); if (this.key.shadow.map) { this.key.shadow.map.dispose(); this.key.shadow.map = null; } }
     if (n >= 4) this.key.castShadow = false;
   }
   watch() {
-    let q = 0; try { q = +sessionStorage.getItem('quality') || 0; } catch (e) {} if (q) this.quality(Math.min(5, q)); else this.level = 0; if (document.fonts) document.fonts.ready.then(() => this.fit());
+    let q = 0; try { q = +sessionStorage.getItem('detail') || 0; } catch (e) {} if (q) this.quality(Math.min(4, q)); else this.level = 0; if (document.fonts) document.fonts.ready.then(() => this.fit());
     this.seen = false; this.calm = matchMedia('(prefers-reduced-motion: reduce)'); const ok = () => this.seen && !document.hidden && !this.held && !this.calm.matches; let last = 0, slow = 0, n = 0;
-    const tick = now => { if (!ok()) { this.run = 0; return; } this.run = requestAnimationFrame(tick); const raw = last ? (now - last) / 1000 : .016; last = now; const dt = clamp(raw, .001, .05); this.step(dt); this.render(); if (++n > 20) slow = slow ? lerp(slow, raw, .05) : raw; if (n > 70 && slow > .0245 && this.level < 5) { n = 0; slow = 0; this.quality(this.level + 1); try { sessionStorage.setItem('quality', this.level); } catch (e) {} } };
+    const tick = now => { if (!ok()) { this.run = 0; return; } this.run = requestAnimationFrame(tick); const raw = last ? (now - last) / 1000 : .016; last = now; const dt = clamp(raw, .001, .05); this.step(dt); this.render(); if (++n > 20) slow = slow ? lerp(slow, raw, .05) : raw; if (n > 90 && slow > .031 && this.level < 4) { n = 0; slow = 0; this.quality(this.level + 1); try { sessionStorage.setItem('detail', this.level); } catch (e) {} } };
     this.wake = () => { last = 0; if (ok() && !this.run) this.run = requestAnimationFrame(tick); else if (this.seen) this.once(); };
     new IntersectionObserver(e => { this.seen = e[0].isIntersecting; this.wake(); }, { rootMargin: '80px' }).observe(this.box); document.addEventListener('visibilitychange', this.wake); document.addEventListener('themechange', this.wake); addEventListener('resize', () => { if (!this.run) this.once(); }); this.calm.addEventListener('change', this.wake);
     this.box.addEventListener('pointermove', e => { const b = this.box.getBoundingClientRect(); this.pointer.set((e.clientX - b.left) / b.width * 2 - 1, (e.clientY - b.top) / b.height * 2 - 1); }, { passive: true });

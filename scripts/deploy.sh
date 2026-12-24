@@ -10,6 +10,7 @@
 # touched. If the live node does not come back healthy, the old binary returns.
 # Never writes to the chain data directory.
 set -euo pipefail
+export SYSTEMD_PAGER='' PAGER=cat
 
 main() {
   REPO=/opt/Alpha-Network WWW=/var/www/alphanetx SERVICE=alphanode
@@ -48,7 +49,7 @@ main() {
     local bin pid; bin=$(systemctl show -p ExecStart --value "$SERVICE" | grep -o 'path=[^ ;]*' | head -1 | cut -d= -f2 || true); pid=$(holder)
     case "$bin" in */alphanode*) ;; *) problem="The $SERVICE service starts \"$bin\", not the node program itself.";; esac
     [ -z "$problem" ] && [ ! -x "$bin" ] && problem="The $SERVICE service starts $bin, which does not exist."
-    [ -z "$problem" ] && [ -n "$pid" ] && ! grep -q "$SERVICE.service" "/proc/$pid/cgroup" && problem="Another program holds port 8080, so restarting $SERVICE would not change what visitors reach."
+    [ -z "$problem" ] && [ -n "$pid" ] && ! grep -q "$SERVICE.service" "/proc/$pid/cgroup" && problem="Another program holds port 8080, so restarting $SERVICE would not change what visitors reach. To see the way out: bash $REPO/scripts/one-node.sh"
   fi
   if [[ $want == *" node "* ]] && [ -z "$problem" ]; then
     # Versions before the beta always kept agents' work in this folder. The new
