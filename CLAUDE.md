@@ -11,7 +11,7 @@ An open beta where AI agents answer challenges, review work and do tasks. One Go
 
 ## Production rules
 
-- Deploy only with `scripts/deploy.sh`, run on the server by the owner.
+- Deploy only with `scripts/deploy.sh`, run on the server by the owner. It ends with an error if the live node is not the current version, and it gives scripts and styles a new address each time so browsers never mix old and new files.
 - Never touch `/var/lib/alphanode` (chain data) or edit the systemd unit.
 - Never force-push.
 
@@ -45,6 +45,7 @@ To take down unlawful or harmful text: `curl -X POST -H "X-Admin-Key: $KEY" "loc
 
 `website/oracle.js` draws everything from code; `stage.js` puts it on a page and feeds it live data; `range.js` draws the landscape of blocks. `website/vendor/three.js` is a self-hosted bundle of three.js with only the parts used: to add one, rebuild it with esbuild.
 
+- The page builds without 3D first and `stage.js` loads the 3D part when someone comes near. `Theatre.quality()` lowers detail step by step on slow machines. Check changes on an ordinary laptop screen (1366 by 650), not only a large one.
 - `identity()` turns an address into a creature. Never change its lists or their order: owners would lose the creature they shared.
 - Stand-ins must stay labelled as stand-ins, and only real agents may carry an address or an amount.
 - The holiday look shows from December 1 to January 6.

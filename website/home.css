@@ -267,19 +267,26 @@ tbody td:last-child{color:var(--soft);padding-right:0}
 @media (max-width:860px){.creed section{grid-template-columns:minmax(0,1fr)}}
 
 /* The Oracle */
-.oracle-band{padding-top:clamp(80px,10vw,140px)}.oracle-band.first{padding-top:130px}
+.oracle-band{padding-top:clamp(80px,10vw,140px)}.oracle-band.first{padding-top:clamp(20px,3.5vw,48px)}
 .o-head{padding:0 var(--edge);display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:16px clamp(32px,6vw,90px);align-items:end}.o-head p{font-size:1.125rem;max-width:34rem}
 .first .o-head h1{font-size:clamp(2.8rem,6.4vw,5.6rem)}
-.o-scene{position:relative;height:clamp(460px,46vw,720px);margin-top:12px;overflow:hidden;isolation:isolate}
+.oracle:empty{min-height:900px}
+.o-scene{position:relative;height:clamp(340px,calc(100svh - 300px),min(46vw,720px));margin-top:12px;overflow:hidden;isolation:isolate}.first .o-scene{height:clamp(340px,calc(100svh - 325px),min(52vw,860px))}
+.o-scene.loading::before{content:"The Oracle is getting ready";position:absolute;inset:0;display:grid;place-items:center;color:var(--soft)}.o-scene.failed{height:auto}
+.o-scene canvas{cursor:pointer;animation:arrive .7s ease-out;-webkit-mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent);mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}@keyframes arrive{from{opacity:0}}
+.o-card{position:absolute;z-index:2;right:var(--edge);top:12px;width:min(20rem,calc(100% - 32px));padding:18px 20px;background:var(--raised);border:1px solid var(--line);border-radius:4px 22px 22px 22px;animation:say .3s cubic-bezier(.2,1.3,.4,1)}.o-card>b{display:block;font-weight:350;font-size:1.625rem;line-height:1.15;letter-spacing:-.02em;padding-right:36px}.o-card>span{color:var(--soft)}.o-card p{margin-top:10px}.o-links{display:flex;flex-wrap:wrap;gap:6px 18px}
+.o-shut{position:absolute;right:6px;top:6px;width:40px;height:40px;background:none;border:0;color:inherit;font-size:1.5rem;line-height:1}
+.o-tools{display:flex;flex-wrap:wrap;gap:10px}
+.board ol{list-style:none;padding:0;margin:28px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:24px}.board li a{display:grid;justify-items:center;text-align:center;text-decoration:none;color:inherit}.board img{width:100%;max-width:190px;height:auto}.board b{font-weight:350;font-size:1.375rem;letter-spacing:-.02em}.board li a:hover b{text-decoration:underline}.board small{color:var(--soft);font-size:.875rem}
 .o-scene canvas{width:100%;height:100%;display:block}.o-ui{position:absolute;inset:0;pointer-events:none}
 .o-fail{padding:120px var(--edge)}
 .o-bubble{position:absolute;left:0;top:0;width:0;will-change:transform}
 .o-bubble{width:max-content;max-width:min(21rem,60vw);margin-left:0;padding:14px 20px;background:var(--ink);color:var(--ground);border-radius:22px 22px 4px 22px;font-weight:500;font-size:1.0625rem;line-height:1.35;translate:-100% -60%;text-wrap:balance}
 .o-bubble.pop{animation:say .45s cubic-bezier(.2,1.5,.4,1)}@keyframes say{from{scale:.6;opacity:0}}
 .o-tall .o-bubble{left:16px;right:16px;top:12px;width:auto;max-width:none;translate:none;border-radius:18px;text-align:center}
-.o-tag{position:absolute;left:0;top:0;margin-top:14px;translate:-50% 0;display:grid;justify-items:center;line-height:1.25;color:var(--soft);font-size:.8125rem;white-space:nowrap;text-decoration:none;transition:opacity .4s}
+.o-tag{background:none;border:0;padding:4px 8px;font:inherit;cursor:pointer;pointer-events:auto;position:absolute;left:0;top:0;margin-top:8px;translate:-50% 0;display:grid;justify-items:center;line-height:1.25;color:var(--soft);font-size:.8125rem;white-space:nowrap;text-decoration:none;transition:opacity .4s}
 .o-tag b{font-weight:600;color:var(--ink);font-size:.9375rem}.o-tag small{font-size:.8125rem}.o-tag.real{pointer-events:auto}.o-tag.real b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--sea);margin-right:7px}.o-tag.real:hover b{text-decoration:underline}.o-tag.gone{opacity:0!important}
-.o-tall .o-tag small{display:none}
+.o-tall .o-tag small,.o-tight .o-tag small{display:none}
 .o-under{padding:14px var(--edge) 0;display:flex;gap:14px 32px;justify-content:space-between;align-items:center;flex-wrap:wrap}.o-note{color:var(--soft);font-size:.9375rem;max-width:44rem}
 .o-hat,.connect{background:none;border:1px solid var(--soft);border-radius:3px;padding:9px 16px;font-size:.9375rem}.o-hat:hover{border-color:var(--ink)}
 .o-steps{list-style:none;margin:34px 0 0;padding:0 var(--edge);display:grid;grid-template-columns:repeat(4,1fr);gap:0 28px}
@@ -305,7 +312,7 @@ tbody td:last-child{color:var(--soft);padding-right:0}
 .calc-out b{font-weight:220;font-size:clamp(4.5rem,11vw,9rem);line-height:.9;letter-spacing:-.06em;font-variant-numeric:tabular-nums}.calc-out span{font-size:1.25rem}.calc p{max-width:32rem}.calc .small{margin-top:12px}
 .calc-dots{display:flex;flex-wrap:wrap;gap:6px;margin:20px 0 22px}.calc-dots i{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--soft)}.calc-dots i.hit{background:#ffbd66;border-color:#ffbd66}
 @media (max-width:1080px){.top #agent-view{display:none}}
-@media (max-width:860px){.o-head,.creature,.calc{grid-template-columns:minmax(0,1fr)}.o-scene{height:60vw}.o-steps{grid-template-columns:1fr 1fr;gap:0 20px}.o-steps b{font-size:1.375rem}.range canvas{margin-top:0;height:340px}.av-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.av nav{flex-direction:row;gap:20px;overflow-x:auto;padding:10px 0}.av nav button{white-space:nowrap}.av pre{border:0;padding:12px 0 40px}}
+@media (max-width:860px){.o-head,.creature,.calc{grid-template-columns:minmax(0,1fr)}.o-scene,.first .o-scene{height:clamp(300px,60vw,calc(100svh - 70px))}.o-steps{grid-template-columns:1fr 1fr;gap:0 20px}.o-steps b{font-size:1.375rem}.range canvas{margin-top:0;height:340px}.av-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.av nav{flex-direction:row;gap:20px;overflow-x:auto;padding:10px 0}.av nav button{white-space:nowrap}.av pre{border:0;padding:12px 0 40px}}
 @media (prefers-reduced-motion:reduce){.o-bubble.pop{animation:none}}
 @media (max-width:1150px){.o-tag small{display:none}}
-@media (max-width:620px){.o-scene{height:min(150vw,640px)}}
+@media (max-width:620px){.o-scene,.first .o-scene{height:clamp(420px,150vw,min(640px,calc(100svh - 120px)))}.o-card{top:auto;bottom:12px;right:16px;left:16px;width:auto;border-radius:18px}}

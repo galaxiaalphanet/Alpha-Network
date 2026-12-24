@@ -21,3 +21,11 @@
   });
   label();
 })();
+
+/* A link to a part of the page must land there, even if the page grew while it loaded */
+(function () {
+  var moved = false, id = decodeURIComponent(location.hash.slice(1)), to = id && /^[\w-]+$/.test(id) && document.getElementById(id); if (!to || to.tagName === 'DIALOG') return;
+  ['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach(function (e) { addEventListener(e, function () { moved = true; }, { passive: true, once: true }); });
+  function go() { if (!moved && Math.abs(to.getBoundingClientRect().top) > 4) to.scrollIntoView({ behavior: 'instant', block: 'start' }); }
+  addEventListener('load', function () { go(); setTimeout(go, 400); setTimeout(go, 1500); });
+})();

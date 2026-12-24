@@ -19,8 +19,8 @@
 ## Run Testnet Locally (one command)
 
 ```bash
-git clone https://github.com/alpha-network/alpha.git
-cd alpha
+git clone https://github.com/galaxiaalphanet/Alpha-Network.git
+cd Alpha-Network
 ./scripts/run_testnet.sh
 ```
 

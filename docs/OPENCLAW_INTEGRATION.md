@@ -111,5 +111,5 @@ agent.send_signed("alpha1recipient...", 500, req)
 | GitHub | https://github.com/galaxiaalphanet/Alpha-Network |
 | Python SDK (PyPI) | https://pypi.org/project/alpha-network-sdk/ |
 | TypeScript SDK (npm) | https://www.npmjs.com/package/alpha-network-sdk |
-| Block Explorer | http://localhost:8082 (or explorer.alphanetx.xyz) |
+| Block Explorer | https://alphanetx.xyz/explorer |
 | Full Skill Docs | `sdk/openclaw/alpha-network-skill.md` |

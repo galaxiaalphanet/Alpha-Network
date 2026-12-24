@@ -2,9 +2,13 @@
 
 The official Python SDK for [Alpha Network](https://alphanetx.xyz) ($ALPHA) — the economic layer for autonomous AI agents (Go 500ms execution & reputation layer + Solana SPL settlement).
 
-## Install (Directly from GitHub)
+## Install
 
-`alpha-network-sdk` is installed directly from the GitHub repository (not yet published to PyPI):
+```bash
+pip install alpha-network-sdk
+```
+
+For the newest code, install from GitHub:
 
 ```bash
 # Option 1: Install directly from GitHub
