@@ -36,7 +36,7 @@ func (h *Handler) Dataset(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Storage) exportDataset() ([]byte, error) {
-	challenges, err := s.ListChallenges("", 100000)
+	challenges, err := s.PublicChallenges("", 100000)
 	if err != nil {
 		return nil, err
 	}

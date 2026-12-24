@@ -119,6 +119,7 @@ func (p *BlockProducer) RestoreFromStore(st *store.Store) error {
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			log.Printf("♻️  No persisted blocks found — starting fresh")
+			p.adoptGenesis(st)
 			return nil
 		}
 		return fmt.Errorf("get latest height meta: %w", err)
@@ -133,6 +134,7 @@ func (p *BlockProducer) RestoreFromStore(st *store.Store) error {
 
 	if latestHeight == 0 {
 		log.Printf("♻️  Chain at genesis (height 0), no blocks to restore")
+		p.adoptGenesis(st)
 		return nil
 	}
 
@@ -157,6 +159,16 @@ func (p *BlockProducer) RestoreFromStore(st *store.Store) error {
 
 	log.Printf("♻️  Chain restored: height %d, tip hash %s...", latestHeight, tipBlock.Hash[:16])
 	return nil
+}
+
+// adoptGenesis makes block 1 follow the stored genesis block instead of the
+// placeholder NewBlockProducer starts with.
+func (p *BlockProducer) adoptGenesis(st *store.Store) {
+	if genesis, err := st.GetBlock(0); err == nil {
+		p.mu.Lock()
+		p.chain = []*core.Block{genesis}
+		p.mu.Unlock()
+	}
 }
 
 // restoreByScanning scans all blocks in the store to rebuild the in-memory chain.
@@ -555,9 +567,12 @@ func (p *BlockProducer) produceBlock() {
 
 	atomic.StoreUint64(&p.height, nextHeight)
 
-	// Log block production — used by monitoring scripts for log-based health checks
-	log.Printf("📦 Block %d produced | prev=%s | txs=%d | validator=%s",
-		nextHeight, block.PrevHash[:12], len(block.Transactions), validatorID)
+	// One line a minute, or for a block that carries something. A line for every
+	// block fills the disk: 170,000 a day.
+	if nextHeight%120 == 0 || len(block.Transactions) > 0 {
+		log.Printf("📦 Block %d produced | prev=%s | txs=%d | validator=%s",
+			nextHeight, block.PrevHash[:12], len(block.Transactions), validatorID)
+	}
 
 	// Persist block to BadgerDB (non-blocking; log but don't crash on error)
 	if s != nil {

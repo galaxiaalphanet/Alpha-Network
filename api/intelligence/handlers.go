@@ -619,7 +619,7 @@ func (h *Handler) GetChallenge(w http.ResponseWriter, r *http.Request, id string
 func (h *Handler) ListChallenges(w http.ResponseWriter, r *http.Request) {
 	status := r.URL.Query().Get("status") // "open", "closed", or "" for all
 	limit := queryInt(r, "limit", 20, 100)
-	challenges, err := h.storage.ListChallenges(status, limit)
+	challenges, err := h.storage.PublicChallenges(status, limit)
 	if err != nil {
 		jsonError(w, "failed to list challenges: "+err.Error(), http.StatusInternalServerError)
 		return

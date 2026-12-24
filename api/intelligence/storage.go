@@ -279,6 +279,38 @@ func (s *Storage) ListChallenges(status string, limit int) ([]*types.ChallengeRe
 // Read operations
 // ─────────────────────────────────────────────
 
+// betaStart is when public counts begin. Records from before it are the
+// maintainers' own tests: they stay stored, but no public list or count shows them.
+var betaStart = time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+
+func sinceBeta(events []*types.IntelligenceEvent) []*types.IntelligenceEvent {
+	kept := make([]*types.IntelligenceEvent, 0, len(events))
+	for _, e := range events {
+		if !e.Timestamp.Before(betaStart) {
+			kept = append(kept, e)
+		}
+	}
+	return kept
+}
+
+// PublicChallenges lists challenges, newest first, without those that closed before the beta.
+func (s *Storage) PublicChallenges(status string, limit int) ([]*types.ChallengeRecord, error) {
+	all, err := s.ListChallenges(status, 1<<30)
+	if err != nil {
+		return nil, err
+	}
+	kept := make([]*types.ChallengeRecord, 0, len(all))
+	for _, ch := range all {
+		if len(kept) == limit {
+			break
+		}
+		if ch.Status != types.ChallengeStatusClosed || ch.ClosedAt >= betaStart.Unix() {
+			kept = append(kept, ch)
+		}
+	}
+	return kept, nil
+}
+
 // GetFeed returns the most recent intelligence events (newest first)
 func (s *Storage) GetFeed(limit, offset int) ([]*types.IntelligenceEvent, error) {
 	hashes, err := s.scanIndexReverse(prefixByTime, limit+offset)
@@ -292,7 +324,8 @@ func (s *Storage) GetFeed(limit, offset int) ([]*types.IntelligenceEvent, error)
 	if len(hashes) > limit {
 		hashes = hashes[:limit]
 	}
-	return s.fetchEventsByHashes(dedupe(hashes))
+	events, err := s.fetchEventsByHashes(dedupe(hashes))
+	return sinceBeta(events), err
 }
 
 // GetChallengeEvents returns all events for a specific challenge
@@ -321,7 +354,8 @@ func (s *Storage) GetModelFeed(limit int) ([]*types.IntelligenceEvent, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.fetchEventsByHashes(dedupe(hashes))
+	events, err := s.fetchEventsByHashes(dedupe(hashes))
+	return sinceBeta(events), err
 }
 
 // GetLeaderboard returns top agents by IQ score
@@ -338,6 +372,9 @@ func (s *Storage) GetLeaderboard(limit int) ([]*AgentStats, error) {
 			if err := item.Value(func(val []byte) error {
 				var s AgentStats
 				if err := json.Unmarshal(val, &s); err != nil {
+					return nil
+				}
+				if s.LastActive.Before(betaStart) {
 					return nil
 				}
 				stats = append(stats, &s)
@@ -378,7 +415,7 @@ func (s *Storage) GetNetworkStats() (map[string]interface{}, error) {
 			opts.PrefetchValues = false
 			it := txn.NewIterator(opts)
 			prefix := []byte(typeKey)
-			for it.Seek(prefix); it.ValidForPrefix(prefix); it.Next() {
+			for it.Seek([]byte(typeKey + ":" + betaStart.Format(time.RFC3339Nano))); it.ValidForPrefix(prefix); it.Next() {
 				totalEvents++
 				switch {
 				case strings.Contains(typeKey, types.TxTypeSolution):
@@ -401,7 +438,7 @@ func (s *Storage) GetNetworkStats() (map[string]interface{}, error) {
 			item := it.Item()
 			_ = item.Value(func(val []byte) error {
 				var s AgentStats
-				if err := json.Unmarshal(val, &s); err == nil {
+				if err := json.Unmarshal(val, &s); err == nil && !s.LastActive.Before(betaStart) {
 					agentCount++
 					totalReward += s.TotalReward
 				}

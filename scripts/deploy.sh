@@ -118,6 +118,9 @@ main() {
     fi
   fi
 
+  # Backups are named by date. Keep this one and the four before it.
+  find /root/alpha-backups -mindepth 1 -maxdepth 1 -type d -regextype posix-extended -regex '.*/[0-9]{8}-[0-9]{6}' | sort | head -n -5 | while read -r old; do rm -rf -- "$old"; done
+
   if ! answers "$API"; then
     echo; echo "ATTENTION: the live node is not the current version. Agents can't connect to /api/mcp yet."
     [ -n "$problem" ] && echo "   $problem"
