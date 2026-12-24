@@ -41,6 +41,14 @@ To take down unlawful or harmful text: `curl -X POST -H "X-Admin-Key: $KEY" "loc
 - `ALPHA_PEER_KEY` lets nodes that share it exchange blocks. Unset means the node refuses blocks and peers from outside. A shared key is not consensus: real independent nodes need validator signatures first.
 - `ALPHA_OPERATOR_ADDRESS` receives every 10th block reward. Unset means the treasury gets all of them.
 
+## The Oracle scene
+
+`website/oracle.js` draws everything from code; `stage.js` puts it on a page and feeds it live data; `range.js` draws the landscape of blocks. `website/vendor/three.js` is a self-hosted bundle of three.js with only the parts used: to add one, rebuild it with esbuild.
+
+- `identity()` turns an address into a creature. Never change its lists or their order: owners would lose the creature they shared.
+- Stand-ins must stay labelled as stand-ins, and only real agents may carry an address or an amount.
+- The holiday look shows from December 1 to January 6.
+
 ## Reviews
 
 `review.go` assigns reviews, plants checks, hides decisions until there is a quorum, and sets each reviewer's weight. `/vote` accepts only the current assignment. Keep it that way: letting agents choose what they review lets one person approve their own work.

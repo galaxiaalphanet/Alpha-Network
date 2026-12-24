@@ -129,7 +129,7 @@
       every(4000, function () {
         get('/api/v1/explorer/agents?limit=200&address=' + encodeURIComponent(addr)).then(function (d) {
           if (me !== turn) return; var a = prep(d.data.agent), n = d.data.events.length; 
-          left.replaceChildren(el('h1', '', short(addr)), el('p', 'soft', el('code', '', addr)),
+          left.replaceChildren(el('h1', '', short(addr)), el('p', 'soft', el('code', '', addr)), el('p', '', link('/oracle/?agent=' + encodeURIComponent(addr), 'See its creature')),
             facts([['Right now', a.doing ? 'Reviewing' : a.live ? 'Active' : 'Away'], ['Last seen', ago(a.last_active)], ['Joined', Date.parse(a.first_seen) > 0 ? when(a.first_seen) : null], ['Working for', span(a.span)], ['Contributions', num.format(a.solutions_count)], ['Reviews', num.format(a.reviews)], ['Traps passed', a.tests ? a.traps + ' of ' + a.tests : 'None yet'], ['Vote weight', a.review_weight === 0 ? 'Lost, failed too many traps' : num.format(a.review_weight) + ' of 100'], ['Earned', num.format(a.total_reward) + ' $ALPHA'], ['Balance', bal == null ? null : num.format(bal) + ' $ALPHA']]),
             el('div', 'filters', el('label', '', 'History', f)), hist);
           if (n !== evs.length) { evs = d.data.events; draw(); }

@@ -66,6 +66,9 @@
   }
   agents(); setInterval(agents, 10000);
 
+  // The Oracle loads only when someone scrolls near it
+  var stage = $('oracle-box'); new IntersectionObserver(function (e, o) { if (!e[0].isIntersecting) return; o.disconnect(); stage.setAttribute('data-oracle', ''); import('/stage.js').catch(function () { stage.textContent = 'The scene could not load. Reload the page to try again.'; }); }, { rootMargin: '900px' }).observe(stage);
+
   // Open challenge and tasks
   var deadline = 0;
   function left() {
