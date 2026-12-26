@@ -6,6 +6,7 @@
 # It installs the contract on Solana's test network and points the node at it.
 # Test money only: the keys it makes must never hold anything of value.
 set -euo pipefail
+export SYSTEMD_PAGER='' PAGER=cat
 
 main() {
   D=/root/alpha-escrow SERVICE=alphanode
@@ -21,21 +22,29 @@ main() {
   echo "2. Contract"
   for f in alpha_escrow.so operator.txt SHA256SUMS; do curl -fsSL -o "$f" "$REL/$f"; done
   sha256sum -c --quiet SHA256SUMS
-  for k in program deployer; do [ -f $k.json ] || $gen new --no-bip39-passphrase --silent -o $k.json >/dev/null; done
+  # The buffer holds the upload. Keeping its key lets a broken upload continue
+  # instead of losing test SOL, which is hard to get.
+  for k in program deployer buffer; do [ -f $k.json ] || $gen new --no-bip39-passphrase --silent -o $k.json >/dev/null; done
   local program deployer operator; program=$($gen pubkey program.json); deployer=$($gen pubkey deployer.json); operator=$(cat operator.txt)
 
   echo "3. Test SOL to pay for the installation"
-  enough() { $sol balance "$deployer" 2>/dev/null | awk '{exit !($1 >= 1.5)}'; }
-  enough || { $sol airdrop 2 "$deployer" >/dev/null 2>&1 || true; sleep 5; }
-  if ! enough; then
-    echo "   Open https://faucet.solana.com, choose devnet, and send 2 SOL to this address:"
-    echo "   $deployer"
-    echo "   It is free test money. Then run this script again."
-    exit 1
-  fi
+  local have need=0.73
+  $sol block-height >/dev/null 2>&1 || { echo "   Solana's test network does not answer right now. Try again in a few minutes."; exit 1; }
+  installed() { rm -f now.so; $sol program dump "$program" now.so >/dev/null 2>&1 && cmp -s -n "$(stat -c %s alpha_escrow.so)" alpha_escrow.so now.so; }
+  if installed; then
+    echo "   Not needed, the contract is already installed."
+  else
+    have=$($sol balance "$deployer" 2>/dev/null | awk '{print $1}'); echo "   This server's test address: $deployer"; echo "   It has ${have:-0} test SOL and needs $need."
+    if ! awk -v h="${have:-0}" -v n=$need 'BEGIN{exit !(h >= n)}' && ! $sol account "$($gen pubkey buffer.json)" >/dev/null 2>&1; then
+      echo "   Send free test SOL (devnet) to that address, then run this script again."
+      echo "   Smaller amounts add up, so several faucets together are fine."
+      exit 1
+    fi
 
-  echo "4. Installing the contract"
-  $sol program deploy alpha_escrow.so --program-id program.json --keypair deployer.json --fee-payer deployer.json --upgrade-authority deployer.json
+    echo "4. Installing the contract (a minute or two)"
+    $sol program deploy alpha_escrow.so --program-id program.json --buffer buffer.json --keypair deployer.json --fee-payer deployer.json --upgrade-authority deployer.json ||
+      { echo "   The upload was interrupted. Nothing is lost: run this script again and it continues."; exit 1; }
+  fi
 
   echo "5. Pointing the node at it"
   local dir=${DROPIN:-/etc/systemd/system/$SERVICE.service.d}; mkdir -p "$dir"
